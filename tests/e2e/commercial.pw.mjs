@@ -106,7 +106,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Objetivo UF').fill('10');
     await page.getByRole('dialog').getByRole('button', { name: 'Crear semana' }).click();
     await page.locator('summary').filter({ hasText: 'Coordinación de prueba' }).click();
-    await page.getByRole('button', { name: 'Generar enlace' }).click();
+    await page.getByRole('button', { name: 'Generar enlace', exact: true }).click();
     const link = await page.locator('#shareUrl').inputValue();
     const participant = await mobile.newPage();
     await participant.goto(link);

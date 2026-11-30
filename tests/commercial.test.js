@@ -63,6 +63,11 @@ it('preserva unidad, versión, respuestas y fotografía de cierre durante todo e
   const f = w.forms[0];
   const a = { week, form: f.id };
   const old = await act('link', { ...a, version: 0 });
+  await db.exec('reset role');
+  await db.query("update commercial.forms set expires=now()-interval '1 minute' where id=$1", [f.id]);
+  await db.exec("set role anon");
+  await expect(form(old.token)).rejects.toThrow('vencido');
+  await db.exec("set role authenticated");
   await act('revoke', { ...a, version: 1 });
   await expect(form(old.token)).rejects.toThrow('revocado');
   const link = await act('link', { ...a, version: 2 });
@@ -110,10 +115,20 @@ it('preserva unidad, versión, respuestas y fotografía de cierre durante todo e
   await act('reopen', { week, reason: 'Corrección autorizada' });
   await act('close', { week, date: '2026-12-07' });
   expect(await act('history', { week })).toHaveLength(2);
-  const bytes = await xlsxBytes([snapshot]);
+  const { id: secondWeek } = await act('new_week', {
+    start: '2026-12-14', end: '2026-12-20', period: 'Prueba', target: '5.00',
+  });
+  await expect(act('close', {week:secondWeek, date:'2026-12-20'})).rejects.toThrow('Justifica');
+  await act('close', {week:secondWeek, date:'2026-12-20', reason:'Cierre controlado con pendientes'});
+  const [{snapshot:secondSnapshot}] = await act('history', {week:secondWeek});
+  const bytes = await xlsxBytes([snapshot,secondSnapshot]);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(bytes);
   expect(wb.getWorksheet('Resumen').getCell('I2').value).toBe(3.9);
   expect(wb.getWorksheet('Gestiones').rowCount).toBe(3);
+  expect(wb.getWorksheet('Resumen').rowCount).toBe(3);
+  expect(wb.getWorksheet('2026-11-30').getCell('T4').value).toBe(3.9);
+  expect(wb.getWorksheet('2026-12-14').getCell('T4').value).toBeNull();
+  expect((await PDFDocument.load(await pdfBytes([snapshot,secondSnapshot]))).getPageCount()).toBe(2);
   expect((await PDFDocument.load(await pdfBytes([snapshot]))).getPageCount()).toBeGreaterThan(0);
 }, 30000);
