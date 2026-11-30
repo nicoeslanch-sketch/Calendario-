@@ -1,0 +1,155 @@
+import { test, expect } from '@playwright/test';
+import { Buffer } from 'node:buffer';
+import { URL } from 'node:url';
+import { PGlite } from '@electric-sql/pglite';
+import { readFile } from 'node:fs/promises';
+
+test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', async ({
+  page,
+  browser,
+  baseURL,
+}) => {
+  const db = new PGlite(),
+    user = '11111111-1111-4111-8111-111111111111';
+  const now = new Date().toISOString(),
+    identity = {
+      id: user,
+      aud: 'authenticated',
+      role: 'authenticated',
+      email: 'test@example.invalid',
+      email_confirmed_at: now,
+      app_metadata: {},
+      user_metadata: {},
+      created_at: now,
+      updated_at: now,
+    };
+  const accessToken = [
+    { alg: 'HS256', typ: 'JWT' },
+    { sub: user, exp: Math.floor(Date.now() / 1000) + 3600 },
+    'synthetic',
+  ]
+    .map((o) => Buffer.from(JSON.stringify(o)).toString('base64url'))
+    .join('.');
+  const errs = [];
+  page.on('pageerror', (e) => errs.push(e.message));
+  const setup = async (ctx) => {
+    await ctx.route('http://127.0.0.1:4198/**', async (route) => {
+      const req = route.request(),
+        url = new URL(req.url());
+      let data;
+      if (url.pathname === '/auth/v1/token')
+        data = {
+          access_token: accessToken,
+          token_type: 'bearer',
+          expires_in: 3600,
+          refresh_token: 'synthetic',
+          user: identity,
+        };
+      else if (url.pathname === '/auth/v1/user') data = identity;
+      else if (url.pathname.startsWith('/rest/v1/rpc/')) {
+        const p = req.postDataJSON();
+        try {
+          if (url.pathname.endsWith('pdr_commercial_form'))
+            data = (
+              await db.query('select public.pdr_commercial_form($1,$2,$3) v', [
+                p.p_token,
+                p.p_action,
+                p.p_data,
+              ])
+            ).rows[0].v;
+          else if (url.pathname.endsWith('pdr_commercial'))
+            data = (
+              await db.query('select public.pdr_commercial($1,$2,$3) v', [p.p_unit, p.p_action, p.p_data])
+            ).rows[0].v;
+          else data = [];
+        } catch (e) {
+          await route.fulfill({ status: 400, json: { message: e.message } });
+          return;
+        }
+      } else data = {};
+      await route.fulfill({ json: data });
+    });
+  };
+  const mobile = await browser.newContext({ viewport: { width: 390, height: 844 }, baseURL });
+  try {
+    await db.exec(
+      `create schema auth; create role anon; create role authenticated; create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz); create function auth.uid() returns uuid language sql as $$ select '${user}'::uuid $$;insert into auth.users values('${user}','test@example.invalid',now());`,
+    );
+    await db.exec(
+      await readFile(
+        new URL('../../supabase/migrations/20261130202238_commercial_workspace.sql', import.meta.url),
+        'utf8',
+      ),
+    );
+    await db.exec(`insert into commercial.access values('${user}','OLIMPO');`);
+    await setup(page.context());
+    await setup(mobile);
+    await page.goto('/?unidad=OLIMPO');
+    await page.getByLabel('Correo de trabajo').fill(identity.email);
+    await page.getByLabel('Contraseña', { exact: true }).fill('solo-prueba-local');
+    await page.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await page.getByRole('button', { name: 'Mi dotación' }).click();
+    await page.getByRole('button', { name: 'Agregar integrante' }).click();
+    await page.getByLabel('Nombre completo').fill('Coordinación de prueba');
+    await page.getByLabel('Vigencia desde').fill('2026-11-01');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await page.locator('summary').filter({ hasText: 'Coordinación de prueba' }).click();
+    await page.getByRole('button', { name: 'Agregar ejecutivo' }).click();
+    await page.getByLabel('Nombre completo').fill('Ejecutivo de prueba');
+    await page.getByLabel('Vigencia desde').fill('2026-11-01');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await page.getByRole('button', { name: 'Proyección semanal', exact: false }).click();
+    await page.getByRole('button', { name: 'Crear semana' }).click();
+    await page.getByLabel('Inicio', { exact: true }).fill('2026-11-30');
+    await page.getByLabel('Término', { exact: true }).fill('2026-12-06');
+    await page.getByLabel('Período comercial').fill('Diciembre');
+    await page.getByLabel('Objetivo UF').fill('10');
+    await page.getByRole('dialog').getByRole('button', { name: 'Crear semana' }).click();
+    await page.locator('summary').filter({ hasText: 'Coordinación de prueba' }).click();
+    await page.getByRole('button', { name: 'Generar enlace' }).click();
+    const link = await page.locator('#shareUrl').inputValue();
+    const participant = await mobile.newPage();
+    await participant.goto(link);
+    await expect(participant.locator('main')).toContainText('Ejecutivo de prueba', { timeout: 10000 });
+    await participant.locator('select[name=source]').selectOption('PV');
+    await participant.getByLabel('Entrevistas realizadas', { exact: true }).fill('2');
+    await participant.getByLabel('UF vendidas').fill('9.50');
+    await participant.getByRole('button', { name: 'Enviar al jefe' }).click();
+    await expect(participant.getByText(/Tu información quedó guardada/)).toBeVisible();
+    await participant.reload();
+    await expect(participant.getByText(/Tu información quedó guardada/)).toBeVisible();
+    await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
+    await page.locator('nav button').filter({ hasText: 'Entrevistas' }).click();
+    await page.getByRole('button', { name: 'Revisar respuesta' }).click();
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await page.locator('nav button').filter({ hasText: 'Minutas' }).click();
+    await page.getByRole('button', { name: 'Crear minuta' }).click();
+    await page.getByLabel('Título', { exact: true }).fill('Revisión semanal');
+    await page.getByLabel('Acuerdos', { exact: true }).fill('Revisar las fuentes de la semana');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await page.getByText('Revisión semanal', { exact: false }).first().click();
+    await page.getByRole('button', { name: 'Asignar compromiso' }).click();
+    await page.getByLabel('Tarea', { exact: true }).fill('Revisar seguimiento');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await page.locator('nav button').filter({ hasText: 'Proyección' }).click();
+    await page.getByRole('button', { name: 'Revisar y cerrar' }).click();
+    await page.getByRole('checkbox').check();
+    await page.getByRole('button', { name: 'Cerrar y archivar' }).click();
+    await page.locator('nav button').filter({ hasText: 'Historial' }).click();
+    await page.getByRole('checkbox').check();
+    for (const [label, ext] of [
+      ['Descargar Excel', 'xlsx'],
+      ['Descargar PDF', 'pdf'],
+    ]) {
+      const download = page.waitForEvent('download');
+      await page.getByRole('button', { name: label }).click();
+      expect((await download).suggestedFilename()).toMatch(new RegExp('\\.' + ext + '$'));
+    }
+    await participant.reload();
+    await expect(participant.getByRole('heading', { name: 'Formulario no disponible' })).toBeVisible();
+    expect(errs).toEqual([]);
+  } finally {
+    await mobile.close();
+    await db.close();
+  }
+});

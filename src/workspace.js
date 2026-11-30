@@ -117,7 +117,9 @@ function milestonesView() {
 }
 function loginView() {
   return intro('BIENVENIDOS AL ESPACIO PDR', 'Las ideas merecen continuidad.', 'Elige tu perfil arriba para organizar tu calendario, escribir minutas y acompañar el avance del equipo.') +
-    `<section class="welcome-card"><div class="welcome-graphic"><span>▦</span><i>+</i><span>▤</span><i>→</i><span>☑</span></div><h2>Tu agenda y tus acuerdos,<br>en un solo espacio.</h2><p>Calendario para el día a día, minutas para distribuir tareas e hitos para recordar lo aprendido. Siempre con el mismo perfil.</p></section>`;
+    `<section class="welcome-card"><div class="welcome-graphic"><span>▦</span><i>+</i><span>▤</span><i>→</i><span>☑</span></div><h2>Tu agenda y tus acuerdos,<br>en un solo espacio.</h2><p>Calendario para el día a día, minutas para distribuir tareas e hitos para recordar lo aprendido. Siempre con el mismo perfil.</p></section>` +
+    '<h2 class="unit-heading">Jefaturas comerciales</h2>' +
+    `<section class="unit-grid" aria-label="Accesos de jefatura">${[['PIONEROS','Rodolfo Bravo'],['MATRIX','Mauricio Segura'],['OLIMPO','Manuel Olmedo']].map(([unit,name])=>`<a class="unit-card" href="/?unidad=${unit}"><span class="unit-avatar">${name.split(' ').map(n=>n[0]).join('')}</span><strong>${name}</strong><small>${unit}</small><span class="unit-access">Acceso de jefatura</span></a>`).join('')}</section>`;
 }
 function render() {
   if (calendarProfile !== state.profile) {
