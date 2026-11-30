@@ -20,22 +20,22 @@ function editor(
   }
   for (const e of roster) if (!entries.some((r) => r.executive === e.id)) add(e.id);
   function rowHtml(row, i) {
-    return `<fieldset data-row="${i}"><legend>Gestión ${entries.slice(0, i + 1).filter((r) => r.executive === row.executive).length}</legend><div class="fields">
-     ${select('status', 'Estado', statuses, row.status)}${select('source', 'Fuente', [['', 'Seleccionar'], ...catalog.map((c) => c.name)], row.source)}
-     ${field('day', 'Fecha', 'date', row.day, `min="${esc(start_date)}" max="${esc(end_date)}"`)}
-     ${Object.entries(metrics)
-       .map(([k, l]) =>
-         field(
-           k,
-           l,
-           'number',
-           row[k],
-           `min="0" max="999999999.99" step="${['plan', 'real', 'pending'].includes(k) ? '1' : '0.01'}"`,
-         ),
-       )
-       .join('')}
-     ${area('notes', 'Observaciones', row.notes)}${area('commitment', 'Compromiso', row.commitment)}</div>
-     ${entries.filter((r) => r.executive === row.executive).length > 1 ? action('remove-row', 'Quitar gestión', String(i)) : ''}</fieldset>`;
+    const numeric = (key) => field(
+      key, metrics[key], 'number', row[key],
+      `min="0" max="999999999.99" step="${['plan', 'real', 'pending'].includes(key) ? '1' : '0.01'}"`,
+    );
+    return `<fieldset data-row="${i}" class="capture-row">
+      <legend>Gestión ${entries.slice(0, i + 1).filter((r) => r.executive === row.executive).length}</legend>
+      <div class="capture-main">${select('status', 'Estado', statuses, row.status)}
+        ${field('day', 'Fecha', 'date', row.day, `min="${esc(start_date)}" max="${esc(end_date)}"`)}
+        ${select('source', 'Fuente', [['', 'Seleccionar'], ...catalog.map((c) => c.name)], row.source)}
+        ${numeric('real')}${numeric('ufReal')}
+      </div>
+      <details class="capture-extra"><summary>Proyección, observaciones y compromisos</summary><div class="fields">
+        ${['plan','pending','p','r','ufPlan','smad'].map(numeric).join('')}
+        ${area('notes', 'Observaciones', row.notes)}${area('commitment', 'Compromiso', row.commitment)}
+      </div></details>
+      ${entries.filter((r) => r.executive === row.executive).length > 1 ? action('remove-row', 'Quitar gestión', String(i)) : ''}</fieldset>`;
   }
   function summary() {
     const t = totals(entries);
@@ -50,8 +50,8 @@ function editor(
     return `${done} de ${roster.length} ejecutivos informados · ${fmt(t.real)} entrevistas realizadas · ${fmt(t.ufReal)} UF vendidas`;
   }
   function render() {
-    host.innerHTML = `<form class="capture">${roster.map((e) => `<details ${roster.length === 1 ? 'open' : ''}><summary>${esc(e.name)} <small>${esc(e.status)}</small></summary>${entries.map((r, i) => (r.executive === e.id ? rowHtml(r, i) : '')).join('')}${action('add-row', 'Agregar gestión', e.id)}</details>`).join('')}
-       <p class="summary"></p><div class="actions">${auto ? action('save-draft', 'Guardar borrador') : ''}<button class="primary" type="submit">${esc(finalLabel)}</button></div></form>`;
+    host.innerHTML = `<form class="capture">${roster.map((e) => `<details class="executive" ${roster.length === 1 ? 'open' : ''}><summary>${esc(e.name)} <small>${esc(e.status)}</small></summary>${entries.map((r, i) => (r.executive === e.id ? rowHtml(r, i) : '')).join('')}${action('add-row', '+ Agregar entrevista o gestión', e.id)}</details>`).join('')}
+       <div class="capture-footer"><p class="summary"></p><div class="actions">${auto ? action('save-draft', 'Guardar borrador') : ''}<button class="primary" type="submit">${esc(finalLabel)}</button></div></div></form>`;
     host.querySelector('.summary').textContent = summary();
     host.append(feedback);
   }
@@ -109,7 +109,7 @@ function editor(
       entries.splice(ix, 1);
     }
     render();
-    host.querySelectorAll('details')[roster.findIndex((e) => e.id === exec)].open = true;
+    host.querySelectorAll('.executive')[roster.findIndex((e) => e.id === exec)].open = true;
     changed();
   };
   host.onsubmit = (e) => {

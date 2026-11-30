@@ -13,6 +13,7 @@ import {
   labelWeek,
   approved,
   totals,
+  projectionTotals,
   statusLabel,
   field,
   select,
@@ -23,6 +24,7 @@ import {
 } from './model.js';
 import { view, tr } from './views.js';
 import { editor } from './editor.js';
+import { updateProjection } from './projection.js';
 import './commercial.css';
 
 const root = document.querySelector('#app'),
@@ -42,18 +44,22 @@ const s = {
   selected: new Set(),
   from: '',
   to: '',
+  projectionChanges: {},
 };
+const drafts = new Map();
 const client =
   configUrl && key
     ? createClient(configUrl, key, {
         auth: {
-          persistSession: false,
+          persistSession: !params.has('formulario'),
+          storage: sessionStorage,
+          storageKey: 'pdr-commercial-session',
           detectSessionInUrl: !params.has('formulario'),
           autoRefreshToken: true,
         },
       })
     : null;
-const brand = '<img class="loginLogo" src="/icons/parque-del-recuerdo.png" alt="Parque del Recuerdo">';
+const brand = '<div class="loginLogo"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></div>';
 const modal = document.createElement('dialog');
 document.body.append(modal);
 let cleanup = () => {},
@@ -89,13 +95,34 @@ const call = (action, data = {}) => rpc('pdr_commercial', { p_unit: s.unit, p_ac
 const capture = (action, data = {}) =>
   rpc('pdr_commercial_form', { p_token: token, p_action: action, p_data: data });
 const render = () => {
+  s.projectionChanges = Object.fromEntries(
+    [...(drafts.get(s.week?.id) ?? [])].map(([id, change]) => [id, change.cells]),
+  );
   root.innerHTML = view(s);
 };
+async function saveProjection() {
+  const draft = drafts.get(s.week?.id);
+  if (!draft?.size) return;
+  const form = root.querySelector('[data-form=projection]');
+  if (form && !form.reportValidity()) throw Error('Revisa los valores de la proyección.');
+  if (form) form.inert = true;
+  try {
+    await call('projection', { week: s.week.id, changes: [...draft.values()] });
+    drafts.delete(s.week.id);
+    await refresh();
+  } finally {
+    if (form) form.inert = false;
+  }
+}
 async function refresh(weekId = s.week?.id) {
-  const data = await call('load');
+  const [data, reports] = await Promise.all([
+    call('load'),
+    s.tab === 5 ? call('report_index') : null,
+  ]);
   const id = data.weeks.find((w) => w.id === weekId)?.id || data.weeks[0]?.id;
   const week = id ? await call('week', { week: id }) : null;
   s.data = data;
+  s.reports = new Map((reports ?? []).map((report) => [report.id,report]));
   s.week = week;
   render();
 }
@@ -196,11 +223,12 @@ async function handle(a, id) {
         ),
       );
       break;
+    case 'new-interview':
     case 'new-event':
     case 'event': {
       const e = a === 'event' ? s.data.events.find((e) => e.id === id) : null;
       pop(
-        e ? 'Actividad del calendario' : 'Programar actividad',
+        e ? 'Actividad del calendario' : a === 'new-interview' ? 'Nueva entrevista' : 'Programar actividad',
         form(
           'event',
           (e ? `<input type="hidden" name="id" value="${esc(e.id)}">` : '') +
@@ -333,9 +361,16 @@ async function handle(a, id) {
             area('goals', 'Objetivos') +
             area('topics', 'Temas tratados') +
             area('agreements', 'Acuerdos', '', true) +
-            area('notes', 'Observaciones'),
+            area('notes', 'Observaciones') +
+            '<div id="minute-tasks" class="wide"></div>' + action('minute-add-task', '+ Agregar compromiso'),
         ),
       );
+      break;
+    case 'minute-add-task':
+      modal.querySelector('#minute-tasks').insertAdjacentHTML('beforeend',
+        `<fieldset class="minute-task"><legend>Compromiso</legend><div class="fields">${field('task_title','Compromiso','text','','required minlength="2" maxlength="500"')}
+        ${select('task_coordinator','Responsable',weekForms(),'', 'required')}${field('task_due','Plazo','date',w.end_date,'required')}
+        ${select('task_priority','Prioridad',['Baja','Media','Alta','Urgente'],'Media')}</div>${action('minute-remove-task','Quitar compromiso')}</fieldset>`);
       break;
     case 'task':
       pop(
@@ -365,16 +400,28 @@ async function handle(a, id) {
       break;
     }
     case 'close': {
-      const p = w.forms.filter((f) => f.approved == null).length,
-        t = totals(approved(w));
+      await saveProjection();
+      const week = s.week;
+      const p = week.forms.filter((f) => f.approved == null).length;
+      const t = { ...totals(approved(week)), ...projectionTotals(week) };
+      const checks = [
+        [week.forms.some((f) => f.approved || Object.keys(f.projection ?? {}).length), 'Proyección semanal registrada'],
+        [p === 0, p === 0 ? 'Respuestas consolidadas' : `${p} formularios por consolidar`],
+        [week.minutes.length > 0, 'Minuta de reunión registrada'],
+        [week.tasks.length > 0, `${week.tasks.length} compromisos registrados`],
+      ];
       pop(
         'Revisar cierre de semana',
-        `<p>${labelWeek(w)} · ${esc(s.unit)}</p><p>${p} formularios pendientes · ${w.minutes.length} minutas · ${w.tasks.length} compromisos</p><p>${fmt(t.real)} entrevistas realizadas · ${fmt(t.ufPlan)} UF proyectadas · ${fmt(t.ufReal)} UF vendidas</p>` +
+        `<p>${labelWeek(week)} · ${esc(s.unit)}</p><div class="stats">
+          <article><small>Entrevistas realizadas</small><strong>${fmt(t.real)}</strong></article>
+          <article><small>UF proyectadas</small><strong>${fmt(t.ufPlan)}</strong></article>
+          <article><small>UF vendidas</small><strong>${fmt(t.ufReal)}</strong></article>
+        </div><ul class="closing-list">${checks.map(([ok,label]) => `<li><span class="${ok?'checked':''}" aria-hidden="true">${ok?'✓':'–'}</span>${esc(label)}</li>`).join('')}</ul>` +
           form(
             'close',
             field('date', 'Fecha del cierre', 'date', today(), 'required') +
-              area('reason', 'Justificación si quedan pendientes', '', p > 0 || !w.minutes.length) +
-              `<label class="wide"><input type="checkbox" required> Confirmo el cierre y el bloqueo de la edición semanal.</label>`,
+              area('reason', 'Justificación si quedan pendientes', '', p > 0 || !week.minutes.length) +
+              `<label class="wide inline-check"><input type="checkbox" required> Confirmo el cierre y el bloqueo de la edición semanal.</label>`,
             'Cerrar y archivar',
           ),
       );
@@ -430,12 +477,13 @@ async function handle(a, id) {
             weeks
               .map((w) => {
                 const t = totals(approved(w));
+                const projected = projectionTotals(w);
                 return tr([
                   labelWeek(w),
                   w.closed ? 'Cerrada' : 'Abierta',
                   w.forms.length,
                   fmt(t.real),
-                  fmt(t.ufReal),
+                  fmt(projected.ufReal),
                 ]);
               })
               .join(''),
@@ -478,7 +526,9 @@ async function handle(a, id) {
 }
 async function startCapture() {
   const data = await capture('read');
-  root.innerHTML = `<main class="mobileForm">${brand}<small>${esc(data.unit)} · ${labelWeek(data)}</small><h1>${esc(data.name)}</h1><p>${data.roster.length} ejecutivos · ${esc(data.state)}</p>${data.reason ? `<p class="hint">${esc(data.reason)}</p>` : ''}<div id="entries"></div></main>`;
+  root.innerHTML = `<main class="mobileForm">${brand}<div class="sectionhead"><h1>Registro de entrevistas</h1><span class="tag">Enlace individual</span></div>
+    <div class="capture-context"><span>Equipo <strong>${esc(data.unit)}</strong></span><span>Coordinador <strong>${esc(data.name)}</strong></span><span>Semana <strong>${labelWeek(data)}</strong></span></div>
+    <p>${data.roster.length} ejecutivos · ${esc(data.state)}</p>${data.reason ? `<p class="hint">${esc(data.reason)}</p>` : ''}<div id="entries"></div></main>`;
   if (['Recibido', 'Aprobado'].includes(data.state)) {
     root.querySelector('#entries').innerHTML = empty(
       'Tu información quedó guardada. Puedes cerrar esta página.',
@@ -515,6 +565,10 @@ async function run(work) {
 document.addEventListener('click', (event) => {
   const b = event.target.closest('button');
   if (!b) return;
+  if (b.dataset.action === 'minute-remove-task') {
+    b.closest('.minute-task').remove();
+    return;
+  }
   if (b.hasAttribute('data-dismiss')) {
     modal.close();
     return;
@@ -557,6 +611,24 @@ document.addEventListener('change', (e) => {
     });
 });
 document.addEventListener('input', (e) => {
+  if (e.target.dataset.projectionCell) {
+    const input = e.target;
+    const id = input.closest('[data-projection-row]').dataset.projectionRow;
+    const draft = drafts.get(s.week.id) ?? new Map();
+    const f = wf(id);
+    const change = draft.get(id) ?? { id, version: f.version, cells: {} };
+    const key = input.dataset.projectionCell;
+    if (String(f.projection?.[key] ?? '') === input.value) delete change.cells[key];
+    else change.cells[key] = input.value;
+    if (Object.keys(change.cells).length) draft.set(id,change);
+    else draft.delete(id);
+    if (draft.size) drafts.set(s.week.id,draft);
+    else drafts.delete(s.week.id);
+    s.projectionChanges = Object.fromEntries([...draft].map(([id, entry]) => [id, entry.cells]));
+    const form = input.form;
+    updateProjection(form,s.week,s.projectionChanges);
+    form.querySelector('.draft-state').textContent = draft.size ? 'Cambios por guardar' : '';
+  }
   if (e.target.id === 'search') {
     s.search = e.target.value.toLocaleLowerCase();
     render();
@@ -567,8 +639,18 @@ document.addEventListener('submit', (e) => {
   const name = e.target.dataset.form;
   if (!name) return;
   e.preventDefault();
-  const p = Object.fromEntries(new FormData(e.target));
+  const p = Object.fromEntries([...new FormData(e.target)].filter(([key]) => !key.startsWith('task_')));
   run(async () => {
+    if (name === 'projection') {
+      await saveProjection();
+      notify('Proyección guardada.');
+      return;
+    }
+    if (name === 'minute') {
+      p.tasks = [...e.target.querySelectorAll('.minute-task')].map((row) =>
+        Object.fromEntries([...row.querySelectorAll('input,select')].map((field) =>
+          [field.name.replace(/^task_/,''),field.value])));
+    }
     if (name === 'login') {
       if (!client) throw Error('Falta configurar la conexión a Supabase.');
       sessionStorage.setItem('pdr-selected-unit', s.unit);
@@ -660,3 +742,6 @@ async function start() {
   }
 }
 start();
+window.addEventListener('beforeunload', (event) => {
+  if (drafts.size) event.preventDefault();
+});

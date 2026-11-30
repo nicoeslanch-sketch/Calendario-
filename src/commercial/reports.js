@@ -1,4 +1,4 @@
-import { GROUPS, metrics, labelWeek, fmt, totals, approved, ratio } from './model.js';
+import { GROUPS, metrics, labelWeek, fmt, totals, approved, ratio, projectionRow, projectionTotals } from './model.js';
 import { PDFDocument, StandardFonts, rgb } from '../vendor/pdf-lib-1.17.1.js';
 
 function reportTables(weeks) {
@@ -66,7 +66,7 @@ function reportTables(weeks) {
   };
   for (const w of weeks) {
     const prefix = [w.unit, labelWeek(w)],
-      t = totals(approved(w)),
+      t = projectionTotals(w),
       pct = ratio(t.ufReal, w.target);
     tables.Resumen.push([
       ...prefix,
@@ -80,8 +80,8 @@ function reportTables(weeks) {
       pct == null ? null : pct / 100,
     ]);
     for (const f of w.forms) {
-      const ft = totals(f.approved ?? []);
-      tables.Coordinadores.push([...prefix, f.name, f.state, ...Object.values(ft)]);
+      const ft = { ...totals(f.approved ?? []), ...projectionRow(f, w.catalog) };
+      tables.Coordinadores.push([...prefix, f.name, f.state, ...Object.keys(metrics).slice(0,-1).map(k=>ft[k])]);
       for (const r of f.approved ?? [])
         tables.Gestiones.push([
           ...prefix,
@@ -130,17 +130,21 @@ function addWeeklySheet(book,w){
  sheet.addRow(['','','PORTEO','','REFERIDO','','REMOTO','','BASE MARC','','TURNO','','MALL','','FYCE','','Totales']);
  GROUPS.forEach((g,i)=>{const col=3+2*i;sheet.mergeCells(2,col,2,col+1);sheet.getCell(2,col).value=g});
  sheet.mergeCells('Q2:U2');sheet.addRow(headings);
- function add(label,person,rows,subtotal=false){
-   const t=totals(rows),smad=rows.filter(r=>r.smad!==''&&r.smad!=null);
-   const groupValues=GROUPS.flatMap(group=>{const entries=rows.filter(r=>w.catalog.find(c=>c.name===r.source)?.grouping===group);const v=totals(entries);return [v.p,v.r]});
-   const row=sheet.addRow([label,person,...groupValues,t.p,t.r,t.ufPlan,t.ufReal,!subtotal&&smad.length===1?Number(smad[0].smad):null]);
+ function add(label,person,t,subtotal=false){
+   const groupValues=GROUPS.flatMap(group=>[t[group+':p'],t[group+':r']]);
+   const row=sheet.addRow([label,person,...groupValues,t.p,t.r,t.ufPlan,t.ufReal,t.smad??null]);
    if(subtotal){row.font={bold:true};row.eachCell(c=>{c.fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFE2F0E9'}}})}
  }
  for(const f of w.forms){const entries=f.approved??[];
-   for(const e of f.roster)add(f.name,e.name,entries.filter(r=>r.executive===e.id));
-   add(f.name,'Subtotal',entries,true);
+   for(const e of f.roster){
+     const rows=entries.filter(r=>r.executive===e.id);
+     const values=projectionRow({approved:rows},w.catalog);
+     const smad=rows.filter(r=>r.smad!==''&&r.smad!=null);
+     add(f.name,e.name,{...values,smad:smad.length===1?Number(smad[0].smad):null});
+   }
+   add(f.name,'Subtotal',projectionRow(f,w.catalog),true);
  }
- add(w.unit,'Total unidad',approved(w),true);
+ add(w.unit,'Total unidad',projectionTotals(w),true);
  sheet.columns.forEach((c,i)=>{c.width=i<2?30:i>15?16:10});
  for(const i of [1,2,3])sheet.getRow(i).eachCell({includeEmpty:true},c=>{c.font={bold:true,color:{argb:'FFFFFFFF'}};c.fill={type:'pattern',pattern:'solid',fgColor:{argb:i===1?'FF183B49':'FF176247'}}});
 }
@@ -205,12 +209,12 @@ async function pdfBytes(weeks) {
   for (w of weeks) {
     newPage();
     line(`${w.period} | ${w.closed ? 'Semana cerrada' : 'Semana abierta'}`, true);
-    const t = totals(approved(w));
+    const t = { ...totals(approved(w)), ...projectionTotals(w) };
     line(`Meta ${fmt(w.target)} UF | Proyección ${fmt(t.ufPlan)} UF | Venta ${fmt(t.ufReal)} UF`);
     line(`Entrevistas proyectadas ${fmt(t.plan)} | Realizadas ${fmt(t.real)} | Pendientes ${fmt(t.pending)}`);
     line('Resultados por coordinador', true);
     for (const f of w.forms) {
-      const ft = totals(f.approved ?? []);
+      const ft = projectionRow(f,w.catalog);
       line(`${f.name} | ${f.state} | P ${fmt(ft.p)} | R ${fmt(ft.r)} | UF vendidas ${fmt(ft.ufReal)}`);
     }
     for (const m of w.minutes) {

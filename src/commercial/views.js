@@ -1,6 +1,5 @@
 import {
   UNITS,
-  GROUPS,
   esc,
   fmt,
   today,
@@ -19,6 +18,7 @@ import {
   empty,
   cards,
 } from './model.js';
+import { projectionMatrix } from './projection.js';
 
 const tabs = [
   'Calendario',
@@ -28,24 +28,32 @@ const tabs = [
   'Minutas y compromisos',
   'Historial y reportes',
 ];
-const navIcons = ['▦', '♧', '▥', '◷', '☑', '▤'];
+const navIcons = ['calendar', 'people', 'chart', 'clock', 'clipboard', 'file'];
+const descriptions = [
+  'Entrevistas programadas con coordinadores',
+  'Coordinadores, ejecutivos y enlaces de registro',
+  'Planificación por coordinador y fuente de venta',
+  'Registro y revisión de gestiones comerciales',
+  'Reuniones, acuerdos y tareas de seguimiento',
+  'Consulta cierres y descarga informes consolidados',
+];
 const tr = (cols) => `<tr>${cols.map((c) => `<td>${c}</td>`).join('')}</tr>`;
 const title = (heading, controls = '') =>
   `<div class="sectionhead"><h2>${esc(heading)}</h2><div class="actions">${controls}</div></div>`;
 function shell(s, content) {
-  return `<div class="layout"><aside><a href="/" class="brand"><img src="/icons/parque-del-recuerdo.png" alt="Parque del Recuerdo"></a><div class="sideTitle">Workspace Comercial</div>
-    <nav>${tabs.map((t, i) => `<button data-tab="${i}" aria-current="${s.tab === i ? 'page' : 'false'}"><span aria-hidden="true">${navIcons[i]}</span>${t}</button>`).join('')}</nav>
-    <div class="identity"><strong>${esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small><button data-action="logout">Cerrar sesión</button></div></aside>
-    <main><header><span>Santa Clara &nbsp; / &nbsp; Gestión comercial</span><b>${esc(s.unit)}</b></header><h1>${tabs[s.tab]}</h1>
-    ${s.data.admin ? `<label class="unitChoice">Unidad <select id="unit">${options(Object.keys(UNITS), s.unit)}</select></label>` : ''}
-    ${
-      s.tab >= 2 && s.tab <= 4
-        ? `<div class="toolbar"><label>Semana comercial <select id="week">${options(
-            s.data.weeks.map((w) => [w.id, labelWeek(w)]),
-            s.week?.id,
-          )}</select></label>${action('new-week', 'Crear semana', '', true)}${s.week ? badge(s.week.closed ? 'Cerrada' : 'Abierta') : ''}</div>`
-        : ''
-    }
+  return `<div class="layout"><aside><a href="/?inicio" class="brand"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></a><div class="sideTitle">Workspace Comercial</div>
+    <nav>${tabs.map((t, i) => `<button data-tab="${i}" aria-current="${s.tab === i ? 'page' : 'false'}"><span class="nav-icon nav-${navIcons[i]}" aria-hidden="true"></span>${t}</button>`).join('')}</nav>
+    <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small><button data-action="logout">Cerrar sesión</button></div></aside>
+    <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
+    <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
+      ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}</section>
+    ${s.data.admin || (s.tab >= 2 && s.tab <= 4) ? `<div class="toolbar week-controls">
+      ${s.tab >= 2 && s.tab <= 4 ? `<label>Semana comercial <select id="week" ${s.data.weeks.length ? '' : 'disabled'}>
+      ${s.data.weeks.length ? options(s.data.weeks.map(w => [w.id, labelWeek(w)]),s.week?.id) : '<option>Sin semanas registradas</option>'}
+      </select></label>` : ''}
+      <label>Equipo <select id="unit" ${s.data.admin ? '' : 'disabled'}>${options(s.data.admin ? Object.keys(UNITS) : [s.unit],s.unit)}</select></label>
+      ${s.tab >= 2 && s.tab <= 4 ? action('new-week','Crear semana') + (s.week ? badge(s.week.closed?'Cerrada':'Abierta') : '') : ''}
+    </div>` : ''}
     ${content}</main></div>`;
 }
 function calendar(s) {
@@ -80,7 +88,8 @@ function calendar(s) {
           : `<span class="event">${esc(e.text)}</span>`,
       )
       .join('');
-  const controls = `<div class="toolbar">${action('prev', 'Anterior')}${action('today', 'Hoy')}${action('next', 'Siguiente')}<select aria-label="Vista" id="mode">${options(['Mes', 'Semana', 'Lista'], s.mode)}</select></div>`;
+  const range = s.mode === 'Semana' ? `${showDay(start)} – ${showDay(offsetDay(start, 6))}` : monthLabel;
+  const controls = `<div class="calendar-toolbar"><div class="actions"><button data-action="prev" aria-label="Anterior">‹</button><button data-action="next" aria-label="Siguiente">›</button>${action('today','Hoy')}</div><strong>${esc(range)}</strong><select aria-label="Vista" id="mode">${options(['Mes', 'Semana', 'Lista'], s.mode)}</select></div>`;
   let body;
   if (s.mode === 'Lista') {
     const list = items
@@ -106,7 +115,7 @@ function calendar(s) {
       },
     ).join('')}</div></div>`;
   }
-  return title(monthLabel, action('new-event', 'Programar actividad', day, true)) + controls + body;
+  return '<section class="screen-panel calendar-panel">' + controls + body + '</section>';
 }
 function roster(s) {
   const live = s.data.roster.filter((m) => m.status !== 'Inactivo'),
@@ -137,10 +146,10 @@ function roster(s) {
     ) +
     `<div class="toolbar"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label></div>` +
     (list.length
-      ? list
+      ? '<div class="roster-register"><div class="roster-head"><span>Coordinador</span><span>Ejecutivos</span><span>Estado</span></div>' + list
           .map(
             (c) =>
-              `<details class="group" ${s.search ? 'open' : ''}><summary>${esc(c.name)} <small>${es.filter((e) => e.parent === c.id).length} ejecutivos · ${esc(c.status)}</small></summary><div class="actions">${action('member', 'Editar coordinador', c.id)}${action('add-exec', 'Agregar ejecutivo', c.id)}</div>${table(
+              `<details class="group roster-group" ${s.search ? 'open' : ''}><summary><span>${esc(c.name)}</span><small>${es.filter((e) => e.parent === c.id).length} ejecutivos</small>${badge(c.status)}</summary><div class="actions">${action('member', 'Editar coordinador', c.id)}${action('add-exec', 'Agregar ejecutivo', c.id)}</div>${table(
                 ['Ejecutivo', 'Estado', 'Vigencia', ''],
                 s.data.roster
                   .filter((e) => e.parent === c.id)
@@ -155,36 +164,12 @@ function roster(s) {
                   .join(''),
               )}</details>`,
           )
-          .join('')
+          .join('') + '</div>'
       : empty('Agrega el primer coordinador de tu unidad.'))
   );
 }
 function projection(s) {
-  const w = s.week,
-    t = totals(approved(w)),
-    pct = ratio(t.ufReal, w.target);
-  const cols = [
-    'Coordinador',
-    ...GROUPS.flatMap((g) => [g + ' P', g + ' R']),
-    'Total P',
-    'Total R',
-    'UF proyectadas',
-    'UF vendidas',
-  ];
-  function row(label, rows) {
-    const all = totals(rows);
-    return tr([
-      esc(label),
-      ...GROUPS.flatMap((g) => {
-        const vals = totals(rows.filter((r) => w.catalog.find((c) => c.name === r.source)?.grouping === g));
-        return [fmt(vals.p), fmt(vals.r)];
-      }),
-      fmt(all.p),
-      fmt(all.r),
-      fmt(all.ufPlan),
-      fmt(all.ufReal),
-    ]);
-  }
+  const w = s.week;
   const buttons = (f) =>
     w.closed
       ? ''
@@ -192,17 +177,7 @@ function projection(s) {
         (f.expires ? action('revoke', 'Revocar', f.id) : '') +
         action('manual', 'Editar detalle', f.id);
   return (
-    cards([
-      ['Objetivo UF', fmt(w.target)],
-      ['UF vendidas', fmt(t.ufReal)],
-      ['Cumplimiento UF', pct == null ? '—' : fmt(pct) + ' %'],
-      ['Aprobados', w.forms.filter((f) => f.approved != null).length + ' / ' + w.forms.length],
-    ]) +
-    title('Consolidado aprobado', w.closed ? '' : action('close', 'Revisar y cerrar', '', true)) +
-    table(
-      cols,
-      w.forms.map((f) => row(f.name, f.approved ?? [])).join('') + row('Total ' + s.unit, approved(w)),
-    ) +
+    projectionMatrix(w, s.projectionChanges) +
     (w.catalog.some((c) => !c.grouping)
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'
       : '') +
@@ -252,7 +227,7 @@ function interviews(s) {
     ) +
     title(
       'Entrevistas de jefatura',
-      w.closed ? '' : action('new-event', 'Programar entrevista', w.start_date),
+      w.closed ? '' : action('new-interview', 'Programar entrevista', w.start_date),
     ) +
     table(
       ['Fecha', 'Hora', 'Actividad', 'Estado'],
@@ -309,18 +284,23 @@ function history(s) {
     ) +
     `<div class="toolbar"><label>Desde <input type="date" id="from" value="${esc(s.from)}"></label><label>Hasta <input type="date" id="to" value="${esc(s.to)}"></label></div>` +
     table(
-      ['Seleccionar', 'Semana', 'Período', 'Estado', 'Versiones'],
+      ['Seleccionar', 'Semana', 'Período', 'Estado', 'Entrevistas', 'UF real', 'Cumplimiento', 'Versiones'],
       s.data.weeks
         .filter((w) => (!s.from || w.end_date >= s.from) && (!s.to || w.start_date <= s.to))
-        .map((w) =>
-          tr([
+        .map((w) => {
+          const report = s.reports.get(w.id);
+          const completion = ratio(report?.ufReal,w.target);
+          return tr([
             `<input type="checkbox" aria-label="Seleccionar ${labelWeek(w)}" data-week-id="${esc(w.id)}" ${s.selected.has(w.id) ? 'checked' : ''}>`,
             action('open-week', labelWeek(w), w.id),
             esc(w.period),
             badge(w.closed ? 'Cerrada' : 'Abierta'),
+            fmt(report?.interviews),
+            fmt(report?.ufReal),
+            completion == null ? '—' : fmt(completion)+' %',
             action('history', 'Ver cierres', w.id),
-          ]),
-        )
+          ]);
+        })
         .join(''),
     ) +
     (s.data.admin

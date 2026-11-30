@@ -11,6 +11,7 @@ import { scheduledDate, shortDate } from './lib/scheduling.js';
 
 const root = document.querySelector('#app');
 const requestedView = new URLSearchParams(location.search).get('view');
+const requestedPortal = new URLSearchParams(location.search).has('inicio');
 const state = { profiles: [], data: { minutes: [], folders: [], milestones: [], tasks: [] }, view: 'calendar', profile: null, selected: null, modal: null, editor: null, search: '', status: 'all', busy: false, loading: true, error: '' };
 let calendarHost = null;
 let calendarProfile = null;
@@ -73,7 +74,7 @@ async function refresh({ silent = false } = {}) {
 }
 function header() {
   const p = person(state.profile);
-  return `<header class="topbar"><a href="/" class="brand"><img src="/icons/parque-del-recuerdo.png" alt=""><span>PDR<span class="brand-detail">Espacio de trabajo</span></span></a>
+  return `<header class="topbar"><a href="/?inicio" class="brand" title="Volver a los perfiles"><img src="/icons/parque-del-recuerdo.png" alt=""><span>PDR<span class="brand-detail">Espacio de trabajo</span></span></a>
   <div class="profiles" aria-label="Perfiles">${state.profiles.map((item) => `<button data-profile="${esc(item.id)}" class="profile ${state.profile === item.id ? 'active' : ''}" aria-pressed="${state.profile === item.id}">${avatar(item)}<span>${esc(item.name)}${item.locked ? '<small>Acceso con contraseña</small>' : '<small>Acceso directo</small>'}</span>${item.locked ? '<span class="lock" aria-hidden="true">⌑</span>' : ''}</button>`).join('')}</div>
   ${p ? '<button class="icon-button" data-action="logout" title="Cerrar perfil" aria-label="Cerrar perfil">↗</button>' : ''}</header>
   <nav class="navigation" aria-label="Secciones">${[['calendar','Calendario','calendar'],['minutes','Minutas automatizadas','notes'],['tasks','Distribución de tareas','tasks'],['milestones','Mis hitos históricos','history']].map(([id,label,icon]) => `<button data-view="${id}" aria-current="${state.view === id ? 'page' : 'false'}" class="${state.view === id ? 'active' : ''}"><span aria-hidden="true">${icons[icon]}</span>${label}</button>`).join('')}</nav>`;
@@ -116,10 +117,22 @@ function milestonesView() {
     <section class="milestone-grid">${list.length ? list.map(milestoneCard).join('') : empty('Tu experiencia merece un lugar', 'Crea tu primer hito y conserva lo necesario para repetirlo o mejorarlo en otros años.', '◷')}</section>`;
 }
 function loginView() {
-  return intro('BIENVENIDOS AL ESPACIO PDR', 'Las ideas merecen continuidad.', 'Elige tu perfil arriba para organizar tu calendario, escribir minutas y acompañar el avance del equipo.') +
-    `<section class="welcome-card"><div class="welcome-graphic"><span>▦</span><i>+</i><span>▤</span><i>→</i><span>☑</span></div><h2>Tu agenda y tus acuerdos,<br>en un solo espacio.</h2><p>Calendario para el día a día, minutas para distribuir tareas e hitos para recordar lo aprendido. Siempre con el mismo perfil.</p></section>` +
-    '<h2 class="unit-heading">Jefaturas comerciales</h2>' +
-    `<section class="unit-grid" aria-label="Accesos de jefatura">${[['PIONEROS','Rodolfo Bravo'],['MATRIX','Mauricio Segura'],['OLIMPO','Manuel Olmedo']].map(([unit,name])=>`<a class="unit-card" href="/?unidad=${unit}"><span class="unit-avatar">${name.split(' ').map(n=>n[0]).join('')}</span><strong>${name}</strong><small>${unit}</small><span class="unit-access">Acceso de jefatura</span></a>`).join('')}</section>`;
+  const teams = [['PIONEROS', 'Rodolfo Bravo'], ['MATRIX', 'Mauricio Segura'], ['OLIMPO', 'Manuel Olmedo']];
+  const glyph = '<span class="portal-person" aria-hidden="true"></span>';
+  return `<section class="portal-hero"><h1>Workspace Comercial PDR</h1><p>Selecciona tu perfil para continuar.</p></section>
+    <section class="portal-grid" aria-label="Perfiles del Workspace">
+      ${state.profiles.map((p) => `<button type="button" data-profile="${esc(p.id)}" class="portal-card">${glyph}
+        <strong>${esc(p.name)}</strong><small>${p.locked ? 'Acceso con contraseña' : 'Acceso directo'}</small></button>`).join('')}
+      ${teams.map(([unit, name]) => `<a class="portal-card portal-team" href="/?unidad=${unit}">${glyph}
+        <strong>${name}</strong><small>${unit}</small></a>`).join('')}
+    </section>`;
+}
+function portalView() {
+  return `<div class="portal"><aside><a href="/?inicio" class="portal-brand"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></a>
+    <nav aria-label="Inicio"><a href="/" aria-current="page">Inicio</a><button type="button" data-action="portal-help">Ayuda</button></nav>
+    <small>Gerencia Santa Clara</small></aside><main>
+    ${state.error ? `<div class="error-banner" role="alert">${esc(state.error)} <button data-action="reload">Reintentar</button></div>` : ''}
+    ${state.loading ? '<p role="status">Preparando tu espacio…</p>' : loginView()}</main></div>`;
 }
 function render() {
   if (calendarProfile !== state.profile) {
@@ -128,6 +141,10 @@ function render() {
   // Reattach the same instance so background refreshes cannot erase a task form
   // or reset the chosen week/month while navigating between workspace sections.
   calendarHost?.remove();
+  if (!state.profile) {
+    root.innerHTML = portalView() + modalView();
+    return;
+  }
   root.innerHTML = header() + `<main>${state.error ? `<div class="error-banner" role="alert">${esc(state.error)} <button data-action="reload">Reintentar</button></div>` : ''}${state.loading ? '<div class="loading">Preparando tu espacio…</div>' : !state.profile ? loginView() : state.view === 'calendar' ? '<div id="calendar-slot"></div>' : state.view === 'minutes' ? minutesView() : state.view === 'tasks' ? tasksView() : milestonesView()}</main><footer class="app-footer"><span>PDR · Equipo Santa Clara</span><span>Ideas claras. Acuerdos que avanzan.</span></footer>${modalView()}`;
   const slot = root.querySelector('#calendar-slot');
   if (slot) {
@@ -237,6 +254,10 @@ root.addEventListener('click', async (event) => {
   const target = event.target.closest('button');
   if (!target || state.busy) return;
   try {
+    if (target.dataset.action === 'portal-help') {
+      toast('Elige tu perfil del calendario o tu unidad comercial. Las jefaturas ingresan con su correo de trabajo.');
+      return;
+    }
     if (target.dataset.profile) {
       const p = person(target.dataset.profile);
       if (state.modal === 'minute') rememberDraft();
@@ -417,7 +438,8 @@ setInterval(() => document.querySelectorAll('[data-elapsed]').forEach((el) => { 
 async function start() {
   try {
     state.profiles = await profiles();
-    if (session && new Date(session.expires_at) > new Date()) { useProfile(session.profile); await refresh(); }
+    if (requestedPortal) { state.loading = false; render(); }
+    else if (session && new Date(session.expires_at) > new Date()) { useProfile(session.profile); await refresh(); }
     else { if (session) await logout().catch(() => {}); state.loading = false; render(); }
   } catch (error) { state.loading = false; state.error = error.message; render(); }
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});

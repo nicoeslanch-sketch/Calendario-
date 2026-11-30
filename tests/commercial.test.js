@@ -33,6 +33,12 @@ beforeAll(async () => {
     ),
   );
   await db.exec(
+    readFileSync(
+      new URL('../supabase/migrations/20261130211538_commercial_projection.sql', import.meta.url),
+      'utf8',
+    ),
+  );
+  await db.exec(
     `insert into commercial.invites values (sha256(convert_to('manager@example.invalid','UTF8')),'OLIMPO'); insert into commercial.access values ('${admin}','GLOBAL');`,
   );
 }, 30000);
@@ -87,6 +93,10 @@ it('preserva unidad, versión, respuestas y fotografía de cierre durante todo e
   await form(link.token, 'submit', { rows, version: 4 });
   await db.exec(`set role authenticated; set test.actor='${owner}'`);
   await act('review', { ...a, version: 5, decision: 'approve' });
+  await expect(rpc('MATRIX', 'projection', {week,changes:[]})).rejects.toThrow('Sin acceso');
+  const projection = {week, changes:[{id:f.id,version:6,cells:{'PORTEO:p':'4.25','ufPlan':'10','smad':'0.88'}}]};
+  await act('projection',projection);
+  await expect(act('projection',projection)).rejects.toThrow('Actualiza la semana');
   await act('minute', { week, day: '2026-12-01', title: 'Seguimiento', agreements: 'Revisar acuerdos' });
   w = await act('week', { week });
   await act('task', {
@@ -108,6 +118,9 @@ it('preserva unidad, versión, respuestas y fotografía de cierre durante todo e
     effective: '2026-12-08',
   });
   const [{ snapshot }] = await act('history', { week });
+  expect(await act('report_index')).toEqual([{ id:week,interviews:2,ufReal:3.9,closeDate:'2026-12-06' }]);
+  expect(snapshot.forms[0].projection).toEqual({'PORTEO:p':4.25,ufPlan:10,smad:0.88});
+  await expect(act('projection',projection)).rejects.toThrow('cerrada');
   expect(snapshot.forms[0].roster[0].name).toBe('Ejecutivo de prueba');
   expect(snapshot.tasks).toHaveLength(1);
   await expect(act('reopen', { week, reason: 'Revisión' })).rejects.toThrow('autorización');
@@ -128,6 +141,8 @@ it('preserva unidad, versión, respuestas y fotografía de cierre durante todo e
   expect(wb.getWorksheet('Gestiones').rowCount).toBe(3);
   expect(wb.getWorksheet('Resumen').rowCount).toBe(3);
   expect(wb.getWorksheet('2026-11-30').getCell('T4').value).toBe(3.9);
+  expect(wb.getWorksheet('2026-11-30').getCell('C5').value).toBe(4.25);
+  expect(wb.getWorksheet('2026-11-30').getCell('S5').value).toBe(10);
   expect(wb.getWorksheet('2026-12-14').getCell('T4').value).toBeNull();
   expect((await PDFDocument.load(await pdfBytes([snapshot,secondSnapshot]))).getPageCount()).toBe(2);
   expect((await PDFDocument.load(await pdfBytes([snapshot]))).getPageCount()).toBeGreaterThan(0);

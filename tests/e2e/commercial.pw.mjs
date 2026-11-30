@@ -8,7 +8,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
   page,
   browser,
   baseURL,
-}) => {
+}, testInfo) => {
   const db = new PGlite(),
     user = '11111111-1111-4111-8111-111111111111';
   const now = new Date().toISOString(),
@@ -61,6 +61,12 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
             data = (
               await db.query('select public.pdr_commercial($1,$2,$3) v', [p.p_unit, p.p_action, p.p_data])
             ).rows[0].v;
+          else if (url.pathname.endsWith('pdr_profiles')) data = [
+            { id:'nicolas',name:'Nicolás Albornoz',locked:true },
+            { id:'benjamin',name:'Benjamín Hernández',locked:true },
+            { id:'tomas',name:'Tomás Espinoza',locked:true },
+            { id:'shared',name:'Compartido',locked:false },
+          ];
           else data = [];
         } catch (e) {
           await route.fulfill({ status: 400, json: { message: e.message } });
@@ -82,9 +88,16 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
       ),
     );
     await db.exec(`insert into commercial.access values('${user}','OLIMPO');`);
+    await db.exec(await readFile(
+      new URL('../../supabase/migrations/20261130211538_commercial_projection.sql', import.meta.url), 'utf8',
+    ));
     await setup(page.context());
     await setup(mobile);
-    await page.goto('/?unidad=OLIMPO');
+    await page.goto('/');
+    await expect(page.getByRole('heading', {name:'Workspace Comercial PDR'})).toBeVisible();
+    await expect(page.locator('.portal-card')).toHaveCount(7);
+    await page.screenshot({path:testInfo.outputPath('portada.png')});
+    await page.getByRole('link', {name:'Manuel Olmedo OLIMPO'}).click();
     await page.getByLabel('Correo de trabajo').fill(identity.email);
     await page.getByLabel('Contraseña', { exact: true }).fill('solo-prueba-local');
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
@@ -105,6 +118,14 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Período comercial').fill('Diciembre');
     await page.getByLabel('Objetivo UF').fill('10');
     await page.getByRole('dialog').getByRole('button', { name: 'Crear semana' }).click();
+    await page.getByLabel('Coordinación de prueba · PORTEO Proyección', {exact:true}).fill('5');
+    await expect(page.locator('tfoot')).toContainText('5');
+    await page.getByRole('button', { name: 'Guardar proyección' }).click();
+    await expect(page.getByRole('status').filter({hasText:'Proyección guardada.'})).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: 'Proyección semanal' }).click();
+    await expect(page.getByLabel('Coordinación de prueba · PORTEO Proyección', {exact:true})).toHaveValue('5');
+    await page.screenshot({path:testInfo.outputPath('proyeccion.png')});
     await page.locator('summary').filter({ hasText: 'Coordinación de prueba' }).click();
     await page.getByRole('button', { name: 'Generar enlace', exact: true }).click();
     const link = await page.locator('#shareUrl').inputValue();
@@ -114,6 +135,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await participant.locator('select[name=source]').selectOption('PV');
     await participant.getByLabel('Entrevistas realizadas', { exact: true }).fill('2');
     await participant.getByLabel('UF vendidas').fill('9.50');
+    await participant.screenshot({path:testInfo.outputPath('formulario-movil.png')});
     await participant.getByRole('button', { name: 'Enviar al jefe' }).click();
     await expect(participant.getByText(/Tu información quedó guardada/)).toBeVisible();
     await participant.reload();
@@ -126,6 +148,8 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByRole('button', { name: 'Crear minuta' }).click();
     await page.getByLabel('Título', { exact: true }).fill('Revisión semanal');
     await page.getByLabel('Acuerdos', { exact: true }).fill('Revisar las fuentes de la semana');
+    await page.getByRole('button', {name:'+ Agregar compromiso'}).click();
+    await page.getByLabel('Compromiso', {exact:true}).fill('Preparar la próxima reunión');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await page.getByText('Revisión semanal', { exact: false }).first().click();
     await page.getByRole('button', { name: 'Asignar compromiso' }).click();
@@ -135,7 +159,9 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByRole('button', { name: 'Revisar y cerrar' }).click();
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Cerrar y archivar' }).click();
+    await expect(page.getByText('Cerrada', {exact:true})).toBeVisible();
     await page.locator('nav button').filter({ hasText: 'Historial' }).click();
+    await expect(page.getByRole('heading',{name:'Historial y reportes'})).toBeVisible();
     await page.getByRole('checkbox').check();
     for (const [label, ext] of [
       ['Descargar Excel', 'xlsx'],

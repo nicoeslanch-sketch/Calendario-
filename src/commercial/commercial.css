@@ -1,6 +1,94 @@
 * {
   box-sizing: border-box;
 }
+.roster-register{background:white;border:1px solid #d5dfe7;border-radius:8px;overflow:hidden}
+.roster-head,.roster-group summary{display:grid;grid-template-columns:minmax(0,2fr) minmax(70px,.8fr) minmax(64px,.6fr);align-items:center;gap:8px;padding:10px 14px}
+.roster-head{background:#eaf0f4;font-weight:700;font-size:.86rem}
+.commercial .roster-group{border:0;border-top:1px solid #e3e9ed;border-radius:0;margin:0;padding:0}
+.roster-group summary>span:first-child::before{content:'+';display:inline-block;width:16px;color:#126649}
+.roster-group[open] summary>span:first-child::before{content:'−'}
+.roster-group summary .tag{width:max-content;max-width:100%;white-space:normal}
+.roster-group summary small{margin:0}
+.roster-group .actions,.roster-group .scroll{margin:0 10px 10px}
+
+.layout aside .brand,.commercial .loginLogo{display:flex;align-items:center;gap:6px;text-decoration:none;color:#07543b;width:auto;height:auto}
+.layout aside .brand img,.commercial .loginLogo img{width:37px;height:32px;object-fit:contain}
+.layout aside .brand strong,.commercial .loginLogo strong{font:700 1rem/1.05 Georgia,serif}
+.commercial table.worksheet{min-width:960px;table-layout:fixed}
+.worksheet-person{width:156px}.worksheet-total{width:33px}.worksheet-measure{width:67px}
+.commercial .worksheet input{width:100%;padding:5px 0}
+.commercial .worksheet thead tr:nth-child(2) th:first-child{position:static;text-align:center}
+@media(max-width:780px){.layout aside .brand{width:auto}.layout aside .brand img{width:32px;height:28px}}
+
+.commercial .minute-task{min-width:0;border:1px solid #d2dce5;border-radius:8px;margin:4px 0 10px;padding:12px}
+.minute-task legend{font-weight:650;padding:0 6px}
+.minute-task>button{margin-top:8px}
+
+/* PDR workspace layout */
+body.commercial{background:#f5f7fa;color:#101f36}
+.commercial .layout{grid-template-columns:216px minmax(0,1fr)}
+.layout aside{background:linear-gradient(160deg,#142e40,#0e2332);padding:20px 14px;gap:9px}
+.layout aside .brand{padding:7px 10px;width:100%;max-width:175px}
+.layout aside .brand img{display:block;width:100%;height:40px}
+.sideTitle{color:#dce7ef;margin:8px 8px 17px;font-size:.87rem}
+.layout nav button{min-height:42px;gap:10px;padding:8px 10px;font-size:.88rem}
+.layout nav button[aria-current=page]{background:#075d42}
+.layout nav .nav-icon{position:relative;width:15px;height:14px;flex:none;border:1.5px solid currentColor;border-radius:2px}
+.nav-calendar::before,.nav-file::before,.nav-clipboard::before{content:'';position:absolute;left:2px;right:2px;top:4px;border-top:1px solid currentColor}
+.layout nav .nav-clock,.layout nav .nav-people{border-radius:50%}
+.nav-clock::before{content:'';position:absolute;width:4px;height:4px;border-left:1px solid currentColor;border-bottom:1px solid currentColor;left:6px;top:2px}
+.nav-chart::before{content:'';position:absolute;left:3px;bottom:2px;height:4px;border-left:2px solid currentColor;box-shadow:3px -2px 0 currentColor,6px -4px 0 currentColor}
+.layout main{padding:0 clamp(18px,3vw,38px) 44px}
+.layout main .page-context{font-weight:600;color:#4c6075;padding:13px 0;border-color:#dbe1e8;gap:12px}
+.page-title{display:flex;justify-content:space-between;align-items:center;gap:14px;margin:22px 0 17px}
+.commercial .page-title h1{margin:0;color:#142946;font-size:clamp(1.65rem,3vw,2.45rem);letter-spacing:-.035em}
+.page-title p{margin:5px 0 0;color:#4f6374}
+.commercial .primary{background:#075a40;border-color:#075a40}
+.commercial .screen-panel{background:white;border:1px solid #cfd9e3;border-radius:10px;padding:14px}
+.commercial .week-controls{align-items:end;padding:13px 15px;border:1px solid #d2dce5;border-radius:9px;background:#fff;gap:12px 16px}
+.week-controls>label{min-width:143px}.week-controls select:disabled{opacity:1;background:#f6f8fa}
+.calendar-toolbar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;margin:0 0 13px}
+.calendar-toolbar>strong{text-transform:capitalize;text-align:center}
+.calendar-toolbar>select{justify-self:end}.calendar-toolbar .actions{gap:5px}
+.calendar-toolbar button{padding:4px 10px}
+.commercial .calendar>b{background:#eaf0f4;color:#223449;font-size:.85rem;padding:8px}
+.commercial .day{min-height:clamp(75px,13vh,122px);border-color:#e2e8ed}
+.commercial .day.off{background:#f7f9fb}.commercial .day.off>button:first-child{color:#596a79}
+.commercial .day.current{box-shadow:inset 0 0 0 1px #5b9c7f;background:#f3faf6}
+.commercial .event{width:100%;background:#def2e4;border-left-color:#519979}
+.commercial .stats article{background:#e9f5ed;border-color:#d5e9dc;color:#103b2d}
+.commercial .stats strong{color:#0b3e2f}
+.commercial .tag{display:inline-flex;border-radius:999px;padding:2px 9px;white-space:nowrap}
+.commercial .tag[data-tone=wait]{background:#fff1cf;color:#664c17}.commercial .tag[data-tone=neutral]{background:#edf1f4;color:#4b5c6c}
+.commercial .worksheet-panel{padding:0;overflow:hidden}
+.commercial .worksheet-scroll{border:0;border-radius:0;max-width:100%}
+.commercial table.worksheet{width:100%;min-width:1080px;font-size:.82rem;font-variant-numeric:tabular-nums}
+.commercial .worksheet th,.commercial .worksheet td{padding:6px;text-align:center;border-bottom:1px solid #dce6de}
+.commercial .worksheet th:first-child{z-index:1;text-align:left}
+.commercial .worksheet thead th{background:#edf1f4}
+.commercial .worksheet tbody th{background:white;white-space:normal;min-width:142px}
+.commercial .worksheet td.numeric{padding:2px 3px}
+.commercial .worksheet input{padding:4px 1px;width:46px;font-size:.87rem;border-color:transparent;text-align:center;appearance:textfield}
+.commercial .worksheet input::-webkit-inner-spin-button{appearance:none}
+.commercial .worksheet input:hover,.commercial .worksheet input:focus{border-color:#71ac8e;background:#f1f9f3}
+.commercial .worksheet .rollup,.commercial .worksheet tfoot td,.commercial .worksheet tfoot th{background:#e1f2e6;font-weight:700}
+.worksheet-meta,.panel-actions{display:flex;flex-wrap:wrap;gap:9px;padding:11px 13px;border-top:1px solid #d9e3e8}
+.worksheet-meta span{padding:3px 8px;border:1px solid #d9e3e8;border-radius:6px;font-size:.85rem}
+.panel-actions{justify-content:flex-end}.panel-actions .draft-state{margin-right:auto;align-self:center;color:#536573;font-size:.85rem}
+.commercial .closing-list{list-style:none;padding:0;margin:10px 0 18px}.closing-list li{padding:6px 0;border-bottom:1px solid #e5ece8;display:flex;align-items:center;gap:8px}.closing-list li span{width:20px;border-radius:4px;text-align:center;background:#fff0cf;color:#78551a}.closing-list li span.checked{background:#0b6044;color:white}
+.commercial .inline-check{flex-direction:row;align-items:center}.inline-check input{margin:0 5px 0 0}
+.commercial .mobileForm{width:min(960px,calc(100% - 26px));margin:24px auto;border-radius:10px}
+.mobileForm .sectionhead{margin:0 0 14px;gap:8px}.mobileForm h1{font-size:clamp(1.4rem,3vw,2rem);margin:0}
+.capture-context{display:flex;flex-wrap:wrap;gap:8px 24px;background:#f1f5f8;border-radius:6px;padding:10px;font-size:.86rem}.capture-context strong{display:block}
+.commercial .capture-main{display:grid;grid-template-columns:1fr 1fr 1.2fr 1fr 0.85fr;gap:8px}.capture-main input,.capture-main select{font-size:.9rem;width:100%}
+.commercial .capture-extra{background:#f6f8fa;margin:10px 0 0;padding:10px}.commercial .capture-extra summary{font-size:.86rem}.commercial .capture-extra summary::marker{color:#326050}
+.capture-footer{margin-top:15px;background:#eef6f0;padding:12px 16px;border-radius:8px}.capture-footer .summary{margin:0 0 8px}
+@media(max-width:780px){
+  .commercial .layout{display:block}.layout aside{padding:12px 14px}.layout aside .brand{width:122px}.layout aside .brand img{height:32px}.sideTitle{margin:0}
+  .layout nav button{min-height:38px}.commercial .capture-main{grid-template-columns:repeat(2,minmax(0,1fr))}.commercial .mobileForm{margin:12px auto}
+  .page-title{align-items:flex-start;flex-wrap:wrap}.calendar-toolbar{grid-template-columns:auto 1fr auto}.calendar-toolbar .actions{gap:3px}.calendar-toolbar .actions button{padding:3px 6px}
+}
+
 body.commercial {
   margin: 0;
   font:
