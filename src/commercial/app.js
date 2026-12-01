@@ -36,6 +36,7 @@ const token = params.has('formulario') ? location.hash.slice(1) : '';
 const unit = params.get('unidad') || sessionStorage.getItem('pdr-selected-unit');
 const s = {
   unit: Object.hasOwn(UNITS, unit) ? unit : 'OLIMPO',
+  demo: params.get('demo') === '1',
   data: null,
   week: null,
   day: today(),
@@ -49,7 +50,7 @@ const s = {
 };
 const drafts = new Map();
 const client =
-  configUrl && key
+  !s.demo && configUrl && key
     ? createClient(configUrl, key, {
         auth: {
           persistSession: !params.has('formulario'),
@@ -60,6 +61,7 @@ const client =
         },
       })
     : null;
+let demoWorkspace;
 const brand = '<div class="loginLogo"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></div>';
 const modal = document.createElement('dialog');
 document.body.append(modal);
@@ -92,10 +94,15 @@ async function rpc(name, args) {
   if (error) throw new Error(error.message);
   return data;
 }
-const call = (action, data = {}) => rpc('pdr_commercial', { p_unit: s.unit, p_action: action, p_data: data });
-const callUf = (action, data = {}) => rpc('pdr_commercial_uf', { p_unit: s.unit, p_action: action, p_data: data });
+const call = (action, data = {}) => demoWorkspace
+  ? Promise.resolve(demoWorkspace.request(action, data))
+  : rpc('pdr_commercial', { p_unit: s.unit, p_action: action, p_data: data });
+const callUf = (action, data = {}) => demoWorkspace
+  ? Promise.resolve(demoWorkspace.request(action, data))
+  : rpc('pdr_commercial_uf', { p_unit: s.unit, p_action: action, p_data: data });
 const capture = (action, data = {}) =>
-  rpc('pdr_commercial_form', { p_token: token, p_action: action, p_data: data });
+  demoWorkspace ? Promise.resolve(demoWorkspace.capture(action, data))
+    : rpc('pdr_commercial_form', { p_token: token, p_action: action, p_data: data });
 const render = () => {
   s.projectionChanges = Object.fromEntries(
     [...(drafts.get(s.week?.id) ?? [])].map(([id, change]) => [id, change.cells]),
@@ -134,7 +141,8 @@ async function refresh(weekId = s.week?.id) {
 function login() {
   root.innerHTML = `<main class="access">${brand}<small>Santa Clara · Workspace Comercial</small><h1>${esc(s.unit)}</h1><p>Acceso de ${esc(UNITS[s.unit])} y administración autorizada.</p>
    <form data-form="login" class="fields">${field('email', 'Correo de trabajo', 'email', '', 'required autocomplete="email"')}${field('password', 'Contraseña', 'password', '', 'autocomplete="current-password"')}
-   <button class="primary" name="method" value="password">Entrar</button><button name="method" value="email">Recibir enlace por correo</button></form><a href="/">Volver al calendario PDR</a></main>`;
+   <button class="primary" name="method" value="password">Entrar</button><button name="method" value="email">Recibir enlace por correo</button></form>
+   <div class="actions"><a href="/?unidad=${esc(s.unit)}&amp;demo=1">Recorrer la demo</a><a href="/?inicio">Volver a los perfiles</a></div></main>`;
 }
 function coords(list = s.data.roster) {
   return list.filter((m) => !m.parent && m.status !== 'Inactivo').map((m) => [m.id, m.name]);
@@ -531,7 +539,8 @@ async function handle(a, id) {
 }
 async function startCapture() {
   const data = await capture('read');
-  root.innerHTML = `<main class="mobileForm">${brand}<div class="sectionhead"><h1>Registro de entrevistas</h1><span class="tag">Enlace individual</span></div>
+  root.innerHTML = `<main class="mobileForm">${brand}<div class="sectionhead"><h1>Registro de entrevistas</h1><span class="tag">${s.demo ? 'Formulario de ejemplo' : 'Enlace individual'}</span></div>
+    ${s.demo ? `<div class="demo-banner"><span>Los cambios de esta demo se reinician al recargar.</span><a href="/?unidad=${esc(s.unit)}&amp;demo=1">Volver a la demo</a></div>` : ''}
     <div class="capture-context"><span>Equipo <strong>${esc(data.unit)}</strong></span><span>Coordinador <strong>${esc(data.name)}</strong></span><span>Semana <strong>${labelWeek(data)}</strong></span></div>
     <p>${data.roster.length} ejecutivos · ${esc(data.state)}</p>${data.reason ? `<p class="hint">${esc(data.reason)}</p>` : ''}<div id="entries"></div></main>`;
   if (['Recibido', 'Aprobado'].includes(data.state)) {
@@ -729,6 +738,13 @@ document.addEventListener('submit', (e) => {
 async function start() {
   document.body.classList.add('commercial');
   document.title = 'Workspace Comercial · Parque del Recuerdo';
+  if (s.demo) {
+    const { createDemo } = await import('./demo.js');
+    demoWorkspace = createDemo(s.unit);
+    if (params.has('formulario')) await startCapture();
+    else await refresh();
+    return;
+  }
   if (params.has('formulario')) {
     try {
       await startCapture();
