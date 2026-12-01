@@ -46,9 +46,8 @@
 .commercial .daily-uf-cell input:is(:hover,:focus-visible){background:#f3faf5;border-color:#7aa48b}
 .daily-uf-note{margin:9px 16px;font-size:.86rem;color:#4c6075}
 
-.demo-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 14px;margin:12px 0;background:#e6f2ec;border:1px solid #bed8ca;border-radius:8px;color:#183f33}
-.demo-banner strong,.demo-banner span{display:block}
-.demo-banner span{font-size:.84rem}
+.public-banner{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:10px 14px;margin:12px 0;background:#e6f2ec;border:1px solid #bed8ca;border-radius:8px;color:#183f33}
+.public-banner span{font-size:.84rem}
 .layout .identity>a{color:#d6e8e8;text-decoration:underline;margin-top:10px;font-size:.9rem}
 
 .commercial .monthly-goals{margin-bottom:18px;padding:0;overflow:hidden}
