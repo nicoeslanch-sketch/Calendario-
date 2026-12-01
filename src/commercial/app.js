@@ -42,6 +42,7 @@ const s = {
   day: today(),
   mode: 'Mes',
   tab: 0,
+  projectionSection: 'summary',
   search: '',
   selected: new Set(),
   from: '',
@@ -130,11 +131,25 @@ const render = () => {
   );
   root.innerHTML = view(s);
 };
+function showProjectionSection(id) {
+  s.projectionSection = id;
+  for (const button of root.querySelectorAll('[data-projection-section]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.projectionSection === id));
+  }
+  for (const pane of root.querySelectorAll('[data-projection-pane]')) {
+    pane.hidden = pane.dataset.projectionPane !== id;
+  }
+}
 async function saveProjection() {
   const draft = drafts.get(s.week?.id);
-  if (!draft?.size) return;
   const forms = [...root.querySelectorAll('[data-form=projection]')];
-  if (forms.some(form => !form.reportValidity())) throw Error('Revisa los valores de la proyección.');
+  const invalid = forms.find(form => !form.checkValidity());
+  if (invalid) {
+    showProjectionSection(invalid.closest('[data-projection-pane]').dataset.projectionPane);
+    invalid.reportValidity();
+    throw Error('Revisa los valores de la proyección.');
+  }
+  if (!draft?.size) return;
   for (const form of forms) form.inert = true;
   try {
     const changes = [...draft.values()];
@@ -158,6 +173,7 @@ async function refresh(weekId = s.week?.id) {
   s.data = data;
   s.reports = new Map((reports ?? []).map((report) => [report.id,report]));
   s.week = week;
+  if (!week && ['daily', 'forms'].includes(s.projectionSection)) s.projectionSection = 'summary';
   s.monthlyGoals = goals;
   render();
 }
@@ -232,10 +248,12 @@ async function handle(a, id) {
       break;
     case 'links':
       s.tab = 2;
+      s.projectionSection = 'forms';
       await refresh();
       break;
     case 'open-week':
       s.tab = 2;
+      s.projectionSection = 'summary';
       await refresh(id);
       break;
     case 'new-week': {
@@ -633,10 +651,15 @@ document.addEventListener('click', (event) => {
     modal.close();
     return;
   }
+  if (b.dataset.projectionSection) {
+    showProjectionSection(b.dataset.projectionSection);
+    return;
+  }
   if (b.dataset.tab != null) {
     run(async () => {
       s.tab = Number(b.dataset.tab);
       await refresh();
+      root.querySelector(`[data-tab="${s.tab}"]`)?.focus();
     });
     return;
   }
@@ -662,7 +685,19 @@ document.addEventListener('change', (e) => {
     s.selected.clear();
     render();
   }
-  if (el.id === 'week') run(() => refresh(el.value));
+  if (el.id === 'commercial-section') run(async () => {
+    s.tab = Number(el.value);
+    await refresh();
+    root.querySelector('#commercial-section')?.focus();
+  });
+  if (el.id === 'week') {
+    if (el.value === 'new') {
+      el.value = s.week?.id ?? '';
+      run(() => handle('new-week'));
+    } else {
+      run(() => refresh(el.value));
+    }
+  }
   if (el.id === 'goal-month' && el.value && el.value !== s.goalMonth) {
     run(async () => {
       s.monthlyGoals = await callGoals('load', { month:el.value });
