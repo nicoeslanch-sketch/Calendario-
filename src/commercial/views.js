@@ -47,7 +47,7 @@ function shell(s, content) {
     <nav>${tabs.map((t, i) => `<button data-tab="${i}" aria-current="${s.tab === i ? 'page' : 'false'}"><span class="nav-icon nav-${navIcons[i]}" aria-hidden="true"></span>${t}</button>`).join('')}</nav>
     <div class="identity"><strong>${s.demo ? 'Perfil de demostración' : s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.demo ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
-    ${s.demo ? `<div class="demo-banner"><div><strong>Modo demostración</strong><span>Datos ficticios. Los cambios se reinician al recargar.</span></div><a class="button" href="/?unidad=${esc(s.unit)}">Ingresar con mi cuenta</a></div>` : ''}
+    ${s.demo ? `<div class="demo-banner"><div><strong>Modo demostración</strong><span>Coordinadores de la dotación. Metas, UF y ejecutivos de ejemplo. Los cambios se reinician al recargar.</span></div><a class="button" href="/?unidad=${esc(s.unit)}">Ingresar con mi cuenta</a></div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
       ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}
       ${s.tab === 2 ? '<div class="actions"><a class="button" href="#monthly-goals-title">Metas mensuales</a>' + (s.week ? '<a class="button" href="#daily-uf-title">Ir a UF por día</a>' : '') + '</div>' : ''}</section>

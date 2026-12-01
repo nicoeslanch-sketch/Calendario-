@@ -64,6 +64,21 @@ const client =
       })
     : null;
 let demoWorkspace;
+async function loadDemoCoordinatorNames() {
+  if (!configUrl || !key) throw Error('La dotación pública no está configurada.');
+  const response = await fetch(new URL('/rest/v1/rpc/pdr_commercial_demo_roster', configUrl), {
+    method: 'POST',
+    headers: { apikey: key, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ p_unit: s.unit }),
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!response.ok) throw Error('No se pudo cargar la dotación de la demo.');
+  const names = await response.json();
+  if (!Array.isArray(names) || names.length < 2 || names.some(name => typeof name !== 'string' || !name.trim())) {
+    throw Error('La dotación de esta unidad aún no está disponible en la demo.');
+  }
+  return names;
+}
 const brand = '<div class="loginLogo"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></div>';
 const modal = document.createElement('dialog');
 document.body.append(modal);
@@ -760,10 +775,16 @@ async function start() {
   document.body.classList.add('commercial');
   document.title = 'Workspace Comercial · Parque del Recuerdo';
   if (s.demo) {
-    const { createDemo } = await import('./demo.js');
-    demoWorkspace = createDemo(s.unit);
-    if (params.has('formulario')) await startCapture();
-    else await refresh();
+    root.innerHTML = `<main class="access">${brand}<p role="status">Cargando la dotación de ${esc(s.unit)}…</p></main>`;
+    try {
+      const [{ createDemo }, names] = await Promise.all([import('./demo.js'), loadDemoCoordinatorNames()]);
+      demoWorkspace = createDemo(s.unit, names);
+      if (params.has('formulario')) await startCapture();
+      else await refresh();
+    } catch (error) {
+      root.innerHTML = `<main class="access">${brand}<h1>Demo no disponible</h1><p role="alert">${esc(error.message)}</p>
+        <a href="${esc(location.pathname + location.search)}">Reintentar</a><a href="/?inicio">Volver a los perfiles</a></main>`;
+    }
     return;
   }
   if (params.has('formulario')) {

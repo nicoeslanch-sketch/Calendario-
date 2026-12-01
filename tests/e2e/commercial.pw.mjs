@@ -69,6 +69,9 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
             data = (
               await db.query('select public.pdr_commercial_goals($1,$2,$3) v', [p.p_unit, p.p_action, p.p_data])
             ).rows[0].v;
+          else if (url.pathname.endsWith('pdr_commercial_demo_roster')) data = [
+            'Coordinación uno', 'Coordinación dos', 'Coordinación tres', 'Coordinación cuatro',
+          ];
           else if (url.pathname.endsWith('pdr_profiles')) data = [
             { id:'nicolas',name:'Nicolás Albornoz',locked:true },
             { id:'benjamin',name:'Benjamín Hernández',locked:true },
@@ -109,18 +112,22 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.screenshot({path:testInfo.outputPath('portada.png')});
     await page.getByRole('link', {name:'Manuel Olmedo OLIMPO'}).click();
     await expect(page.getByText('Modo demostración', {exact:true})).toBeVisible();
+    await page.getByRole('button', {name:'Mi dotación'}).click();
+    await expect(page.getByText('Coordinación cuatro', {exact:true})).toBeVisible();
     await page.getByRole('button', {name:'Proyección semanal'}).click();
     await expect(page.getByRole('heading', {name:'UF por día'})).toBeVisible();
-    await expect(page.locator('[data-uf-dated-total]')).toHaveText('161,5');
+    await expect(page.getByRole('rowheader', { name:'Coordinación cuatro',exact:true }).first()).toBeVisible();
+    await expect(page.locator('[data-uf-dated-total]')).toHaveText('323,5');
     const demoCell = page.locator('[data-uf-day] input').first();
     await demoCell.fill('25.5');
     await page.getByRole('button',{name:'Guardar UF por día'}).click();
-    await expect(page.locator('[data-uf-dated-total]')).toHaveText('162,5');
+    await expect(page.locator('[data-uf-dated-total]')).toHaveText('324,5');
     const [demoForm] = await Promise.all([
       page.context().waitForEvent('page'),
       page.getByRole('link',{name:'Probar formulario'}).click(),
     ]);
     await expect(demoForm.getByText('Formulario de ejemplo')).toBeVisible();
+    await expect(demoForm.getByText('Coordinación uno',{exact:true})).toBeVisible();
     await demoForm.close();
     await page.getByRole('link',{name:'Ingresar con mi cuenta'}).click();
     await page.getByLabel('Correo de trabajo').fill(identity.email);

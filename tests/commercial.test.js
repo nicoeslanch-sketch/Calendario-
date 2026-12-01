@@ -51,6 +51,37 @@ beforeAll(async () => {
   await db.exec(readFileSync(new URL('../supabase/migrations/20261201123455_commercial_daily_uf.sql', import.meta.url), 'utf8'));
   await db.exec(readFileSync(new URL('../supabase/migrations/20261201131201_commercial_monthly_goals.sql', import.meta.url), 'utf8'));
 }, 30000);
+
+it('publica solo los nombres autorizados por unidad en la demo', async () => {
+  await db.exec('begin');
+  try {
+    await db.exec(`
+      insert into commercial.members(unit,id,effective,name,parent,status)
+      select unit,gen_random_uuid(),date '2026-11-30',unit||' ejemplo '||n,null,'Activo'
+        from (values ('PIONEROS',6),('MATRIX',4),('OLIMPO',5)) v(unit,quantity)
+        cross join lateral generate_series(1,v.quantity) n;
+      insert into commercial.members(unit,id,effective,name,parent,status)
+      select 'OLIMPO',gen_random_uuid(),date '2026-11-30','Ejecutivo de prueba',id,'Activo'
+        from commercial.members where name='OLIMPO ejemplo 1';
+    `);
+    await db.exec(readFileSync(new URL('../supabase/migrations/20261201133514_commercial_public_demo_roster.sql', import.meta.url), 'utf8'));
+    await db.exec(`
+      insert into commercial.members(unit,id,effective,name,parent,status)
+      values('MATRIX',gen_random_uuid(),date '2026-12-01','Ingreso posterior',null,'Activo');
+      set local role anon;
+    `);
+    const matrix = (await db.query("select public.pdr_commercial_demo_roster('MATRIX') as names")).rows[0].names;
+    expect(matrix).toEqual(['MATRIX ejemplo 1','MATRIX ejemplo 2','MATRIX ejemplo 3','MATRIX ejemplo 4']);
+    const olimpo = (await db.query("select public.pdr_commercial_demo_roster('OLIMPO') as names")).rows[0].names;
+    expect(olimpo).toHaveLength(5);
+    expect(olimpo).not.toContain('Ejecutivo de prueba');
+    expect((await db.query("select public.pdr_commercial_demo_roster('DESCONOCIDA') as names")).rows[0].names).toEqual([]);
+    await expect(db.query('select * from commercial.public_demo_coordinators')).rejects.toThrow();
+  } finally {
+    await db.exec('rollback');
+  }
+}, 30000);
+
 afterAll(async () => {
   await db?.close();
 });
