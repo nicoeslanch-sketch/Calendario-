@@ -16,3 +16,10 @@ Thumbs.db
 !.env.example
 supabase/.temp/
 tmp/
+# Private commercial intake and local QA
+*.xls
+*.xlsx
+*.roster.json
+playwright-report/
+test-results/
+__pycache__/
