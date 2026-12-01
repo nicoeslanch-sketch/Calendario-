@@ -44,8 +44,9 @@ const title = (heading, controls = '') =>
 function shell(s, content) {
   return `<div class="layout"><aside><a href="/?inicio" class="brand"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></a><div class="sideTitle">Workspace Comercial</div>
     <nav>${tabs.map((t, i) => `<button data-tab="${i}" aria-current="${s.tab === i ? 'page' : 'false'}"><span class="nav-icon nav-${navIcons[i]}" aria-hidden="true"></span>${t}</button>`).join('')}</nav>
-    <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small><button data-action="logout">Cerrar sesión</button></div></aside>
+    <div class="identity"><strong>${s.demo ? 'Perfil de demostración' : s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.demo ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
+    ${s.demo ? `<div class="demo-banner"><div><strong>Modo demostración</strong><span>Datos ficticios. Los cambios se reinician al recargar.</span></div><a class="button" href="/?unidad=${esc(s.unit)}">Ingresar con mi cuenta</a></div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
       ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}
       ${s.tab === 2 && s.week ? '<a class="button" href="#daily-uf-title">Ir a UF por día</a>' : ''}</section>
@@ -143,7 +144,7 @@ function roster(s) {
     title(
       'Integrantes',
       action('member', 'Agregar integrante', '', true) +
-        action('import', 'Importar dotación') +
+        (s.demo ? '' : action('import', 'Importar dotación')) +
         action('links', 'Formularios semanales'),
     ) +
     `<div class="toolbar"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label></div>` +
@@ -175,8 +176,7 @@ function projection(s) {
   const buttons = (f) =>
     w.closed
       ? ''
-      : action('link', 'Generar enlace', f.id) +
-        (f.expires ? action('revoke', 'Revocar', f.id) : '') +
+      : (s.demo ? '' : action('link', 'Generar enlace', f.id) + (f.expires ? action('revoke', 'Revocar', f.id) : '')) +
         action('manual', 'Editar detalle', f.id);
   return (
     projectionMatrix(w, s.projectionChanges) +
@@ -186,7 +186,7 @@ function projection(s) {
     dailyUfView(w, s.projectionChanges) +
     title(
       'Formularios por coordinador',
-      w.closed ? '' : action('batch-links', 'Generar enlaces individuales'),
+      s.demo ? sampleForm(s) : w.closed ? '' : action('batch-links', 'Generar enlaces individuales'),
     ) +
     w.forms
       .map(
@@ -214,7 +214,7 @@ function interviews(s) {
       ['Pendientes', fmt(all.pending)],
       ['UF vendidas', fmt(all.ufReal)],
     ]) +
-    title('Respuestas de coordinadores') +
+    title('Respuestas de coordinadores', s.demo ? sampleForm(s) : '') +
     table(
       ['Coordinador', 'Estado', 'Gestiones informadas', ''],
       w.forms
@@ -243,6 +243,7 @@ function interviews(s) {
     )
   );
 }
+const sampleForm = (s) => `<a class="button" href="/?unidad=${esc(s.unit)}&amp;demo=1&amp;formulario" target="_blank" rel="noopener">Probar formulario</a>`;
 function minutes(s) {
   const w = s.week;
   return (
