@@ -47,6 +47,8 @@ const s = {
   from: '',
   to: '',
   projectionChanges: {},
+  goalMonth: today().slice(0, 7),
+  monthlyGoals: [],
 };
 const drafts = new Map();
 const client =
@@ -100,6 +102,9 @@ const call = (action, data = {}) => demoWorkspace
 const callUf = (action, data = {}) => demoWorkspace
   ? Promise.resolve(demoWorkspace.request(action, data))
   : rpc('pdr_commercial_uf', { p_unit: s.unit, p_action: action, p_data: data });
+const callGoals = (action, data = {}) => demoWorkspace
+  ? Promise.resolve(demoWorkspace.request(action === 'load' ? 'monthly_goals' : 'save_goal', data))
+  : rpc('pdr_commercial_goals', { p_unit: s.unit, p_action: action, p_data: data });
 const capture = (action, data = {}) =>
   demoWorkspace ? Promise.resolve(demoWorkspace.capture(action, data))
     : rpc('pdr_commercial_form', { p_token: token, p_action: action, p_data: data });
@@ -127,15 +132,17 @@ async function saveProjection() {
   }
 }
 async function refresh(weekId = s.week?.id) {
-  const [data, reports] = await Promise.all([
+  const [data, reports, goals] = await Promise.all([
     call('load'),
     s.tab === 5 ? callUf('report_index') : null,
+    s.tab === 2 ? callGoals('load', { month:s.goalMonth }) : [],
   ]);
   const id = data.weeks.find((w) => w.id === weekId)?.id || data.weeks[0]?.id;
   const week = id ? await call('week', { week: id }) : null;
   s.data = data;
   s.reports = new Map((reports ?? []).map((report) => [report.id,report]));
   s.week = week;
+  s.monthlyGoals = goals;
   render();
 }
 function login() {
@@ -617,6 +624,13 @@ document.addEventListener('change', (e) => {
     render();
   }
   if (el.id === 'week') run(() => refresh(el.value));
+  if (el.id === 'goal-month' && el.value && el.value !== s.goalMonth) {
+    run(async () => {
+      s.monthlyGoals = await callGoals('load', { month:el.value });
+      s.goalMonth = el.value;
+      render();
+    });
+  }
   if (el.id === 'unit')
     run(async () => {
       s.unit = el.value;
@@ -658,6 +672,13 @@ document.addEventListener('submit', (e) => {
   e.preventDefault();
   const p = Object.fromEntries([...new FormData(e.target)].filter(([key]) => !key.startsWith('task_')));
   run(async () => {
+    if (name === 'monthly-goal') {
+      await callGoals('save', { ...p, month:s.goalMonth });
+      s.monthlyGoals = await callGoals('load', { month:s.goalMonth });
+      render();
+      notify('Meta mensual guardada.');
+      return;
+    }
     if (name === 'projection') {
       await saveProjection();
       notify('Proyección guardada.');

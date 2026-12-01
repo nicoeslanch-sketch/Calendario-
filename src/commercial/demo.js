@@ -1,4 +1,5 @@
 import { GROUPS, approved, monday, offsetDay, projectionTotals, today, totals } from './model.js';
+import { dailyUfForForm, sumUf } from './uf-daily.js';
 
 function createDemo(unit) {
   const start = monday(today());
@@ -17,6 +18,7 @@ function createDemo(unit) {
       coordinator: 'coord-b', begins: '09:30', ends: '10:00', status: 'Programada', goal: 'Revisar compromisos' },
   ];
   const history = new Map();
+  const goals = new Map();
   const weeks = [];
   const formFor = (member, rows = null) => ({
     id: crypto.randomUUID(), coordinator: member.id, name: member.name,
@@ -44,6 +46,8 @@ function createDemo(unit) {
     return week;
   }
   const current = exampleWeek(start, 'Semana de demostración');
+  goals.set(today().slice(0,7) + ':coord-a', { target:150, version:1 });
+  goals.set(today().slice(0,7) + ':coord-b', { target:120, version:1 });
   current.minutes.push({
     id: 'minute-a', title: 'Seguimiento comercial', day: start, participants: 'Equipo Cordillera, Equipo Valle',
     goals: 'Revisar avance por jornada', agreements: 'Actualizar la proyección antes del cierre',
@@ -89,6 +93,23 @@ function createDemo(unit) {
     if (action === 'report_index') return weeks.map(week => ({
       id: week.id, interviews: totals(approved(week)).real, ufReal: projectionTotals(week).ufReal,
     }));
+    if (action === 'monthly_goals') {
+      return roster.filter(member => !member.parent && member.status !== 'Inactivo').map(member => {
+        const goal = goals.get(data.month + ':' + member.id);
+        const amounts = weeks.flatMap(week => week.forms
+          .filter(form => form.coordinator === member.id)
+          .flatMap(form => [...dailyUfForForm(form).byDay]
+            .filter(([day]) => day.startsWith(data.month + '-')).map(([,amount]) => amount)));
+        return { id:member.id,name:member.name,target:goal?.target??null,version:goal?.version??0,actual:sumUf(amounts)??0 };
+      });
+    }
+    if (action === 'save_goal') {
+      goals.set(data.month + ':' + data.coordinator, {
+        target: data.target === '' ? null : Number(data.target),
+        version: Number(data.version) + 1,
+      });
+      return { saved:true };
+    }
     const week = weeks.find(item => item.id === data.week);
     if (action === 'week') return weekDetail(week);
     if (action === 'history') return history.get(week.id) ?? [];

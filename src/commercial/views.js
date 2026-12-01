@@ -20,6 +20,7 @@ import {
 } from './model.js';
 import { projectionMatrix } from './projection.js';
 import { dailyUfView } from './uf-daily-view.js';
+import { monthlyGoalsView } from './monthly-goals.js';
 
 const tabs = [
   'Calendario',
@@ -49,7 +50,7 @@ function shell(s, content) {
     ${s.demo ? `<div class="demo-banner"><div><strong>Modo demostración</strong><span>Datos ficticios. Los cambios se reinician al recargar.</span></div><a class="button" href="/?unidad=${esc(s.unit)}">Ingresar con mi cuenta</a></div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
       ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}
-      ${s.tab === 2 && s.week ? '<a class="button" href="#daily-uf-title">Ir a UF por día</a>' : ''}</section>
+      ${s.tab === 2 ? '<div class="actions"><a class="button" href="#monthly-goals-title">Metas mensuales</a>' + (s.week ? '<a class="button" href="#daily-uf-title">Ir a UF por día</a>' : '') + '</div>' : ''}</section>
     ${s.data.admin || (s.tab >= 2 && s.tab <= 4) ? `<div class="toolbar week-controls">
       ${s.tab >= 2 && s.tab <= 4 ? `<label>Semana comercial <select id="week" ${s.data.weeks.length ? '' : 'disabled'}>
       ${s.data.weeks.length ? options(s.data.weeks.map(w => [w.id, labelWeek(w)]),s.week?.id) : '<option>Sin semanas registradas</option>'}
@@ -179,6 +180,7 @@ function projection(s) {
       : (s.demo ? '' : action('link', 'Generar enlace', f.id) + (f.expires ? action('revoke', 'Revocar', f.id) : '')) +
         action('manual', 'Editar detalle', f.id);
   return (
+    monthlyGoalsView(s.goalMonth,s.monthlyGoals) +
     projectionMatrix(w, s.projectionChanges) +
     (w.catalog.some((c) => !c.grouping)
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'
@@ -317,9 +319,12 @@ function history(s) {
 }
 function view(s) {
   const renderer = [calendar, roster, projection, interviews, minutes, history][s.tab];
+  const content = s.tab >= 2 && s.tab <= 4 && !s.week
+    ? (s.tab === 2 ? monthlyGoalsView(s.goalMonth,s.monthlyGoals) : '') + empty('Crea la primera semana para comenzar.')
+    : renderer(s);
   return shell(
     s,
-    s.tab >= 2 && s.tab <= 4 && !s.week ? empty('Crea la primera semana para comenzar.') : renderer(s),
+    content,
   );
 }
 
