@@ -44,6 +44,8 @@ const s = {
   tab: 0,
   projectionSection: 'summary',
   search: '',
+  showInactive: false,
+  rosterOpen: new Set(),
   selected: new Set(),
   from: '',
   to: '',
@@ -188,6 +190,29 @@ function login() {
 function coords(list = s.data.roster) {
   return list.filter((m) => !m.parent && m.status !== 'Inactivo').map((m) => [m.id, m.name]);
 }
+async function changeExecutive({ id, from, parent }, remove = false) {
+  const { roster } = await call('load');
+  const member = roster.find((m) => m.id === id);
+  if (!member?.parent || member.parent !== from || member.status === 'Inactivo') {
+    if (!modal.open) await refresh();
+    throw Error('La dotación cambió. Actualiza la vista antes de continuar.');
+  }
+  if (!remove && (parent === from || !coords(roster).some(([id]) => id === parent))) {
+    throw Error('Selecciona otro coordinador vigente.');
+  }
+  const coordinator = remove ? from : parent;
+  await call('member', {
+    id,
+    parent: coordinator,
+    name: member.name,
+    status: remove ? 'Inactivo' : member.status,
+    effective: today(),
+  });
+  s.rosterOpen.add(coordinator);
+  if (modal.open) modal.close();
+  await refresh();
+  notify(remove ? 'Ejecutivo eliminado de la dotación vigente.' : 'Ejecutivo trasladado al coordinador seleccionado.');
+}
 const weekForms = () => s.week.forms.map((f) => [f.coordinator, f.name]);
 const wf = (id) => s.week.forms.find((f) => f.id === id);
 function changeMonth(delta) {
@@ -290,6 +315,22 @@ async function handle(a, id) {
             field('effective', 'Vigencia desde', 'date', today(), 'required'),
         ),
       );
+      break;
+    }
+    case 'move-exec':
+    case 'remove-exec': {
+      const m = s.data.roster.find((item) => item.id === id && item.parent && item.status !== 'Inactivo');
+      if (!m) break;
+      const identity = `<input type="hidden" name="id" value="${esc(m.id)}"><input type="hidden" name="from" value="${esc(m.parent)}">`;
+      if (a === 'remove-exec') {
+        pop('Eliminar de dotación', form(a, identity +
+          `<p class="wide">¿Estás seguro de eliminar a <strong>${esc(m.name)}</strong> de la dotación vigente?</p>
+          <p class="wide">Las semanas ya creadas conservan su registro.</p>`, 'Eliminar de dotación'));
+      } else {
+        const destinations = coords().filter(([id]) => id !== m.parent);
+        pop('Mover ejecutivo', form(a, identity + `<p class="wide">${esc(m.name)}</p>` +
+          select('parent', 'Nuevo coordinador', [['', 'Selecciona un coordinador'], ...destinations], '', 'required'), 'Confirmar traslado'));
+      }
       break;
     }
     case 'import':
@@ -640,6 +681,53 @@ async function run(work) {
     document.body.removeAttribute('aria-busy');
   }
 }
+root.addEventListener('toggle', (event) => {
+  const { rosterCoordinator } = event.target.dataset;
+  if (!rosterCoordinator || s.search) return;
+  if (event.target.open) s.rosterOpen.add(rosterCoordinator);
+  else s.rosterOpen.delete(rosterCoordinator);
+}, true);
+let draggedExecutive, rosterDropTarget;
+function setRosterDropTarget(target) {
+  if (target === rosterDropTarget) return;
+  rosterDropTarget?.classList.remove('roster-drop-target');
+  rosterDropTarget = target;
+  rosterDropTarget?.classList.add('roster-drop-target');
+}
+function clearRosterDrag() {
+  draggedExecutive = null;
+  setRosterDropTarget(null);
+}
+root.addEventListener('dragstart', (event) => {
+  const id = event.target.closest('[data-executive-drag]')?.dataset.executiveDrag;
+  if (!id) return;
+  const member = s.data.roster.find((item) => item.id === id);
+  if (!member?.parent || busy) {
+    event.preventDefault();
+    return;
+  }
+  draggedExecutive = { id, from: member.parent };
+  event.dataTransfer.setData('text/plain', id);
+  event.dataTransfer.effectAllowed = 'move';
+});
+document.addEventListener('dragover', (event) => {
+  if (!draggedExecutive) return;
+  const target = event.target.closest('[data-roster-drop]');
+  if (target && target.dataset.rosterCoordinator !== draggedExecutive.from) {
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setRosterDropTarget(target);
+  } else setRosterDropTarget(null);
+});
+document.addEventListener('dragend', clearRosterDrag);
+root.addEventListener('drop', (event) => {
+  const target = event.target.closest('[data-roster-drop]');
+  if (!draggedExecutive || !target || target.dataset.rosterCoordinator === draggedExecutive.from) return;
+  event.preventDefault();
+  const move = { ...draggedExecutive, parent: target.dataset.rosterCoordinator };
+  clearRosterDrag();
+  run(() => changeExecutive(move));
+});
 document.addEventListener('click', (event) => {
   const b = event.target.closest('button');
   if (!b) return;
@@ -667,6 +755,12 @@ document.addEventListener('click', (event) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.id === 'roster-inactive') {
+    s.showInactive = el.checked;
+    render();
+    root.querySelector('#roster-inactive').focus();
+    return;
+  }
   if (el.dataset.weekId) {
     if (el.checked) s.selected.add(el.dataset.weekId);
     else s.selected.delete(el.dataset.weekId);
@@ -709,6 +803,7 @@ document.addEventListener('change', (e) => {
     run(async () => {
       s.unit = el.value;
       s.selected.clear();
+      s.rosterOpen.clear();
       await refresh(null);
     });
 });
@@ -746,6 +841,10 @@ document.addEventListener('submit', (e) => {
   e.preventDefault();
   const p = Object.fromEntries([...new FormData(e.target)].filter(([key]) => !key.startsWith('task_')));
   run(async () => {
+    if (name === 'move-exec' || name === 'remove-exec') {
+      await changeExecutive(p, name === 'remove-exec');
+      return;
+    }
     if (name === 'monthly-goal') {
       await callGoals('save', { ...p, month:s.goalMonth });
       s.monthlyGoals = await callGoals('load', { month:s.goalMonth });
