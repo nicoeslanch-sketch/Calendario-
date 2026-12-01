@@ -41,7 +41,7 @@ const s = {
   week: null,
   day: today(),
   mode: 'Mes',
-  tab: 0,
+  tab: params.get('seccion') === 'dotacion' ? 1 : 0,
   projectionSection: 'summary',
   search: '',
   showInactive: false,
@@ -180,12 +180,13 @@ async function refresh(weekId = s.week?.id) {
   render();
 }
 function login() {
-  root.innerHTML = `<main class="access">${brand}<small>Santa Clara · Workspace Comercial</small><h1>${esc(s.unit)}</h1><p>Acceso de ${esc(UNITS[s.unit])} y administración autorizada.</p>
+  const section = s.tab === 1 ? '&amp;seccion=dotacion' : '';
+  root.innerHTML = `<main class="access">${brand}<small>Santa Clara · Workspace Comercial</small><h1>${s.tab === 1 ? 'Mi dotación – ' : ''}${esc(s.unit)}</h1><p>Acceso de ${esc(UNITS[s.unit])} y administración autorizada.</p>
    <form data-form="login" class="fields">${field('email', 'Correo de trabajo', 'email', '', 'required autocomplete="email"')}
    <button class="primary" name="method" value="email">Recibir enlace por correo</button>
    <details><summary>Ya tengo contraseña</summary>${field('password', 'Contraseña', 'password', '', 'autocomplete="current-password"')}
    <button name="method" value="password">Entrar</button></details></form>
-   <div class="actions"><a href="/?unidad=${esc(s.unit)}&amp;demo=1">Recorrer la demo</a><a href="/?inicio">Volver a los perfiles</a></div></main>`;
+   <div class="actions"><a href="/?unidad=${esc(s.unit)}&amp;demo=1${section}">Recorrer la demo</a><a href="/?inicio">Volver a los perfiles</a></div></main>`;
 }
 function coords(list = s.data.roster) {
   return list.filter((m) => !m.parent && m.status !== 'Inactivo').map((m) => [m.id, m.name]);
@@ -687,7 +688,7 @@ root.addEventListener('toggle', (event) => {
   if (event.target.open) s.rosterOpen.add(rosterCoordinator);
   else s.rosterOpen.delete(rosterCoordinator);
 }, true);
-let draggedExecutive, rosterDropTarget;
+let draggedExecutive, rosterDropTarget, dragStartedOnAction;
 function setRosterDropTarget(target) {
   if (target === rosterDropTarget) return;
   rosterDropTarget?.classList.remove('roster-drop-target');
@@ -698,11 +699,14 @@ function clearRosterDrag() {
   draggedExecutive = null;
   setRosterDropTarget(null);
 }
+root.addEventListener('pointerdown', (event) => {
+  dragStartedOnAction = Boolean(event.target.closest('.roster-row-actions'));
+});
 root.addEventListener('dragstart', (event) => {
   const id = event.target.closest('[data-executive-drag]')?.dataset.executiveDrag;
   if (!id) return;
   const member = s.data.roster.find((item) => item.id === id);
-  if (!member?.parent || busy) {
+  if (!member?.parent || busy || dragStartedOnAction) {
     event.preventDefault();
     return;
   }
@@ -866,9 +870,12 @@ document.addEventListener('submit', (e) => {
       if (!client) throw Error('Falta configurar la conexión a Supabase.');
       sessionStorage.setItem('pdr-selected-unit', s.unit);
       if (e.submitter?.value !== 'password') {
+        const redirect = new URL('/', location.origin);
+        redirect.searchParams.set('unidad', s.unit);
+        if (s.tab === 1) redirect.searchParams.set('seccion', 'dotacion');
         const { error } = await client.auth.signInWithOtp({
           email: p.email,
-          options: { emailRedirectTo: location.origin + '/?unidad=' + s.unit },
+          options: { emailRedirectTo: redirect.href },
         });
         if (error) throw error;
         notify('Revisa tu correo para continuar.');
