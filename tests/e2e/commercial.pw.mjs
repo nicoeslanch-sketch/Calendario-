@@ -141,12 +141,15 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(demoForm.getByText('Coordinación dos',{exact:true})).toBeVisible();
     await demoForm.close();
     await page.getByRole('button',{name:'Cerrar',exact:true}).click();
-    await page.getByRole('link',{name:'Ingresar con mi cuenta'}).click();
+    await page.getByRole('button',{name:'Mi dotación'}).click();
+    await expect(page.getByText(/Ejecutivos ficticios/)).toBeVisible();
+    await page.getByRole('link',{name:'Ver dotación real'}).click();
+    await expect(page).toHaveURL(/[?&]seccion=dotacion/);
     await page.getByLabel('Correo de trabajo').fill(identity.email);
     await page.getByText('Ya tengo contraseña',{exact:true}).click();
     await page.getByLabel('Contraseña', { exact: true }).fill('solo-prueba-local');
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
-    await page.getByRole('button', { name: 'Mi dotación' }).click();
+    await expect(page.getByRole('heading', { name: 'Mi dotación – OLIMPO' })).toBeVisible();
     await page.getByRole('button', { name: 'Agregar integrante' }).click();
     await page.getByLabel('Nombre completo').fill('Coordinación de prueba');
     await page.getByLabel('Vigencia desde').fill('2026-11-01');
@@ -260,12 +263,14 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     const origin = page.locator('.roster-group').filter({has:page.getByText('Coordinación de prueba',{exact:true})});
     const dest = page.locator('.roster-group').filter({has:page.getByText('Coordinación de destino',{exact:true})});
     if (await origin.getAttribute('open') === null) await origin.locator('summary').click();
-    await origin.locator('[data-executive-drag]').dragTo(dest.locator('summary'));
+    await origin.getByText('Ejecutivo de prueba', {exact:true}).dragTo(dest.locator('summary'));
     const memberRow = (group) => group.getByRole('row').filter({hasText:'Ejecutivo de prueba'});
     await expect(memberRow(dest)).toBeVisible();
     await expect(memberRow(origin)).toHaveCount(0);
 
-    await memberRow(dest).getByRole('button',{name:'Mover',exact:true}).click();
+    await page.keyboard.press('Tab');
+    await memberRow(dest).getByRole('button',{name:'Mover',exact:true}).focus();
+    await page.keyboard.press('Enter');
     await dialog.getByLabel('Nuevo coordinador').selectOption({label:'Coordinación de prueba'});
     await dialog.getByRole('button',{name:'Confirmar traslado'}).click();
     await expect(memberRow(origin)).toBeVisible();

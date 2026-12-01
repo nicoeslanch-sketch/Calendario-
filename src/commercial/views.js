@@ -39,7 +39,7 @@ const descriptions = [
   'Reuniones, acuerdos y tareas de seguimiento',
   'Consulta cierres y descarga informes consolidados',
 ];
-const tr = (cols) => `<tr>${cols.map((c) => `<td>${c}</td>`).join('')}</tr>`;
+const tr = (cols, attributes = '') => `<tr${attributes}>${cols.map((c) => `<td>${c}</td>`).join('')}</tr>`;
 const title = (heading, controls = '') =>
   `<div class="sectionhead"><h2>${esc(heading)}</h2><div class="actions">${controls}</div></div>`;
 const projectionSections = [
@@ -54,7 +54,8 @@ function shell(s, content) {
     <label class="mobile-sections">Sección comercial<select id="commercial-section">${options(tabs.map((t,i) => [String(i),t]),String(s.tab))}</select></label>
     <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.demo ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
-    ${s.demo ? `<div class="demo-banner"><span>Demostración pública · Metas, UF y gestiones simuladas</span><a class="button" href="/?unidad=${esc(s.unit)}">Ingresar con mi cuenta</a></div>` : ''}
+    ${s.demo ? `<div class="demo-banner"><span>Demostración pública · ${s.tab === 1 ? 'Ejecutivos ficticios' : 'Metas, UF y gestiones simuladas'}</span>
+      <a class="button" href="/?unidad=${esc(s.unit)}${s.tab === 1 ? '&amp;seccion=dotacion' : ''}">${s.tab === 1 ? 'Ver dotación real' : 'Ingresar con mi cuenta'}</a></div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
       ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}
       ${s.tab === 3 && s.week?.forms.length && !s.week.closed ? action('batch-links', 'Enviar formularios', '', true) : ''}</section>
@@ -159,6 +160,7 @@ function roster(s) {
     ) +
     `<div class="toolbar roster-controls"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label>
       <label><input id="roster-inactive" type="checkbox" ${s.showInactive ? 'checked' : ''}> Mostrar inactivos</label></div>` +
+    (cs.length > 1 && es.length ? '<p class="roster-drag-help">Arrastra la fila de un ejecutivo hasta el nombre de otro coordinador.</p>' : '') +
     (list.length
       ? '<div class="roster-register"><div class="roster-head"><span>Coordinador</span><span>Ejecutivos</span><span>Estado</span></div>' + list
           .map(
@@ -169,15 +171,17 @@ function roster(s) {
                 ['Ejecutivo', 'Estado', 'Vigencia', 'Acciones'],
                 displayed
                   .filter((e) => e.parent === c.id)
-                  .map((e) =>
-                    tr([
-                      (e.status === 'Inactivo' ? '' : `<span class="roster-grip" draggable="true" data-executive-drag="${esc(e.id)}" title="Arrastrar a otro coordinador" aria-hidden="true">⠿</span>`) + esc(e.name),
+                  .map((e) => {
+                    const active = e.status !== 'Inactivo';
+                    const movable = active && cs.length > 1;
+                    return tr([
+                      `${movable ? '<span class="roster-grip" aria-hidden="true">⠿</span>' : ''}<span>${esc(e.name)}</span>`,
                       badge(e.status),
                       showDay(e.effective),
-                      `<div class="roster-row-actions">${action('member', 'Editar', e.id)}${e.status === 'Inactivo' ? '' :
-                        (cs.length > 1 ? action('move-exec', 'Mover', e.id) : '') + action('remove-exec', 'Eliminar', e.id)}</div>`,
-                    ]),
-                  )
+                      `<div class="roster-row-actions">${action('member', 'Editar', e.id)}${movable ? action('move-exec', 'Mover', e.id) : ''}
+                        ${active ? action('remove-exec', 'Eliminar', e.id) : ''}</div>`,
+                    ], movable ? ` draggable="true" data-executive-drag="${esc(e.id)}"` : '');
+                  })
                   .join(''),
               )}</details>`,
           )
