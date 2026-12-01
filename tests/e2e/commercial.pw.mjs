@@ -114,14 +114,22 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(page.getByText(/Demostración pública/)).toBeVisible();
     await page.getByRole('button', {name:'Mi dotación'}).click();
     await expect(page.getByText('Coordinación cuatro', {exact:true})).toBeVisible();
-    await page.getByRole('button', {name:'Proyección semanal'}).click();
-    await expect(page.getByRole('heading', {name:'UF por día'})).toBeVisible();
+    const desktop = page.viewportSize();
+    await page.setViewportSize({width:390,height:844});
+    const mobileNavigation = page.getByLabel('Sección comercial');
+    await mobileNavigation.selectOption({label:'Proyección semanal'});
+    await expect(page.getByRole('heading',{name:'Proyección semanal'})).toBeVisible();
+    await expect(mobileNavigation).toHaveValue('2');
+    await page.setViewportSize(desktop);
     await expect(page.getByRole('rowheader', { name:'Coordinación cuatro',exact:true }).first()).toBeVisible();
+    await page.getByRole('button', {name:'UF por día',exact:true}).click();
+    await expect(page.getByRole('heading', {name:'UF por día'})).toBeVisible();
     await expect(page.locator('[data-uf-dated-total]')).toHaveText('323,5');
     const demoCell = page.locator('[data-uf-day] input').first();
     await demoCell.fill('25.5');
     await page.getByRole('button',{name:'Guardar UF por día'}).click();
     await expect(page.locator('[data-uf-dated-total]')).toHaveText('324,5');
+    await page.getByRole('button',{name:'Formularios',exact:true}).click();
     await page.getByRole('button',{name:'Enviar formularios', exact:true}).click();
     await page.getByRole('checkbox',{name:/Coordinación dos/}).check();
     await page.getByRole('button',{name:'Preparar enlaces'}).click();
@@ -149,6 +157,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Vigencia desde').fill('2026-11-01');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await page.getByRole('button', { name: 'Proyección semanal', exact: false }).click();
+    await page.getByRole('button',{name:'Metas mensuales',exact:true}).click();
     await page.locator('#goal-month').fill('2026-12');
     await page.getByLabel('Meta UF · Coordinación de prueba',{exact:true}).fill('20');
     await page.getByRole('button',{name:'Guardar meta de Coordinación de prueba'}).click();
@@ -159,7 +168,11 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Período comercial').fill('Diciembre');
     await page.getByLabel('Objetivo UF').fill('10');
     await page.getByRole('dialog').getByRole('button', { name: 'Crear semana' }).click();
+    await page.getByRole('button',{name:'Proyección',exact:true}).click();
     await page.getByLabel('Coordinación de prueba · PORTEO Proyección', {exact:true}).fill('5');
+    await page.getByRole('button',{name:'UF por día',exact:true}).click();
+    await page.getByRole('button',{name:'Proyección',exact:true}).click();
+    await expect(page.getByLabel('Coordinación de prueba · PORTEO Proyección', {exact:true})).toHaveValue('5');
     await expect(page.locator('.worksheet tfoot')).toContainText('5');
     await page.getByRole('button', { name: 'Guardar proyección' }).click();
     await expect(page.getByRole('status').filter({hasText:'Proyección guardada.'})).toBeVisible();
@@ -167,6 +180,10 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByRole('button', { name: 'Proyección semanal' }).click();
     await expect(page.getByLabel('Coordinación de prueba · PORTEO Proyección', {exact:true})).toHaveValue('5');
     await page.screenshot({path:testInfo.outputPath('proyeccion.png')});
+    await page.getByLabel('Semana comercial').selectOption('new');
+    await expect(page.getByRole('dialog').getByRole('heading', {name:'Crear planificación semanal'})).toBeVisible();
+    await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await page.getByRole('button',{name:'Formularios',exact:true}).click();
     await page.locator('summary').filter({ hasText: 'Coordinación de prueba' }).click();
     await page.getByRole('button', { name: 'Enviar formulario', exact: true }).click();
     const dialog = page.getByRole('dialog');
@@ -205,16 +222,18 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Tarea', { exact: true }).fill('Revisar seguimiento');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await page.locator('nav button').filter({ hasText: 'Proyección' }).click();
+    await page.getByRole('button',{name:'UF por día',exact:true}).click();
     const ufDay = page.getByLabel('Coordinación de prueba · UF 01/12/2026', {exact:true});
     await expect(ufDay).toHaveAttribute('placeholder','9,5');
     await page.getByLabel('Coordinación de prueba · UF 02/12/2026', {exact:true}).fill('1.25');
     await expect(page.locator('[data-uf-dated-total]')).toHaveText('10,75');
     await page.getByRole('button',{name:'Guardar UF por día'}).click();
     await expect(page.getByRole('status').filter({hasText:'Proyección guardada.'})).toBeVisible();
-    await page.getByRole('heading',{name:'UF por día'}).scrollIntoViewIfNeeded();
+    await page.locator('.daily-uf-panel').screenshot({path:testInfo.outputPath('uf-por-dia.png')});
+    await page.getByRole('button',{name:'Metas mensuales',exact:true}).click();
     await page.locator('#goal-month').fill('2026-12');
     await expect(page.locator('[data-goal-remaining]')).toHaveText('9,25');
-    await page.locator('.daily-uf-panel').screenshot({path:testInfo.outputPath('uf-por-dia.png')});
+    await page.getByRole('button',{name:'Proyección',exact:true}).click();
     await page.getByRole('button', { name: 'Revisar y cerrar' }).click();
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Cerrar y archivar' }).click();
@@ -223,6 +242,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(page.getByRole('heading',{name:'Historial y reportes'})).toBeVisible();
     await expect(page.getByText('10,75',{exact:true})).toBeVisible();
     await page.getByRole('checkbox').check();
+    await page.getByText('Descargar',{exact:true}).click();
     for (const [label, ext] of [
       ['Descargar Excel', 'xlsx'],
       ['Descargar PDF', 'pdf'],

@@ -42,24 +42,29 @@ const descriptions = [
 const tr = (cols) => `<tr>${cols.map((c) => `<td>${c}</td>`).join('')}</tr>`;
 const title = (heading, controls = '') =>
   `<div class="sectionhead"><h2>${esc(heading)}</h2><div class="actions">${controls}</div></div>`;
+const projectionSections = [
+  ['summary', 'Proyección'], ['goals', 'Metas mensuales'], ['daily', 'UF por día'], ['forms', 'Formularios'],
+];
+const actionMenu = (label, buttons) => `<details class="action-menu"><summary class="button">${esc(label)}</summary>
+  <div class="action-menu-options">${buttons}</div></details>`;
 function shell(s, content) {
+  const useWeek = s.tab >= 2 && s.tab <= 4;
   return `<div class="layout"><aside><a href="/?inicio" class="brand"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></a><div class="sideTitle">Workspace Comercial</div>
-    <nav>${tabs.map((t, i) => `<button data-tab="${i}" aria-current="${s.tab === i ? 'page' : 'false'}"><span class="nav-icon nav-${navIcons[i]}" aria-hidden="true"></span>${t}</button>`).join('')}</nav>
+    <nav aria-label="Secciones comerciales">${tabs.map((t, i) => `<button data-tab="${i}" aria-current="${s.tab === i ? 'page' : 'false'}"><span class="nav-icon nav-${navIcons[i]}" aria-hidden="true"></span>${t}</button>`).join('')}</nav>
+    <label class="mobile-sections">Sección comercial<select id="commercial-section">${options(tabs.map((t,i) => [String(i),t]),String(s.tab))}</select></label>
     <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.demo ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
     ${s.demo ? `<div class="demo-banner"><span>Demostración pública · Metas, UF y gestiones simuladas</span><a class="button" href="/?unidad=${esc(s.unit)}">Ingresar con mi cuenta</a></div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
       ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}
-      ${s.tab === 2 || s.tab === 3 ? `<div class="actions">
-        ${s.tab === 2 ? '<a class="button" href="#monthly-goals-title">Metas mensuales</a>' + (s.week ? '<a class="button" href="#daily-uf-title">Ir a UF por día</a>' : '') : ''}
-        ${s.week?.forms.length && !s.week.closed ? action('batch-links', 'Enviar formularios', '', true) : ''}
-      </div>` : ''}</section>
-    ${s.data.admin || (s.tab >= 2 && s.tab <= 4) ? `<div class="toolbar week-controls">
-      ${s.tab >= 2 && s.tab <= 4 ? `<label>Semana comercial <select id="week" ${s.data.weeks.length ? '' : 'disabled'}>
-      ${s.data.weeks.length ? options(s.data.weeks.map(w => [w.id, labelWeek(w)]),s.week?.id) : '<option>Sin semanas registradas</option>'}
+      ${s.tab === 3 && s.week?.forms.length && !s.week.closed ? action('batch-links', 'Enviar formularios', '', true) : ''}</section>
+    ${s.data.admin || useWeek ? `<div class="toolbar week-controls">
+      ${useWeek ? `<label>Semana comercial <select id="week">
+      ${s.data.weeks.length ? options(s.data.weeks.map(w => [w.id, labelWeek(w)]),s.week?.id) : '<option value="" disabled selected>Sin semanas registradas</option>'}
+      <option value="new">+ Crear semana…</option>
       </select></label>` : ''}
-      <label>Equipo <select id="unit" ${s.data.admin ? '' : 'disabled'}>${options(s.data.admin ? Object.keys(UNITS) : [s.unit],s.unit)}</select></label>
-      ${s.tab >= 2 && s.tab <= 4 ? action('new-week','Crear semana') + (s.week ? badge(s.week.closed?'Cerrada':'Abierta') : '') : ''}
+      ${s.data.admin ? `<label>Equipo <select id="unit">${options(Object.keys(UNITS),s.unit)}</select></label>` : ''}
+      ${useWeek ? s.week ? badge(s.week.closed?'Cerrada':'Abierta') : action('new-week','Crear semana','',true) : ''}
     </div>` : ''}
     ${content}</main></div>`;
 }
@@ -148,8 +153,8 @@ function roster(s) {
     title(
       'Integrantes',
       action('member', 'Agregar integrante', '', true) +
-        (s.demo ? '' : action('import', 'Importar dotación')) +
-        action('links', 'Formularios semanales'),
+        actionMenu('Más acciones', action('links', 'Formularios semanales') +
+          (s.demo ? '' : action('import', 'Importar dotación'))),
     ) +
     `<div class="toolbar"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label></div>` +
     (list.length
@@ -180,16 +185,13 @@ function projection(s) {
   const buttons = (f) =>
     w.closed
       ? ''
-      : action('link', 'Enviar formulario', f.id, true) + (!s.demo && f.expires ? action('revoke', 'Revocar', f.id) : '') +
-        action('manual', 'Editar detalle', f.id);
-  return (
-    monthlyGoalsView(s.goalMonth,s.monthlyGoals) +
-    projectionMatrix(w, s.projectionChanges) +
+      : action('link', 'Enviar formulario', f.id, true) + actionMenu('Más acciones',
+        action('manual', 'Editar detalle', f.id) + (!s.demo && f.expires ? action('revoke', 'Revocar enlace', f.id) : ''));
+  const worksheet = w ? projectionMatrix(w, s.projectionChanges) +
     (w.catalog.some((c) => !c.grouping)
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'
-      : '') +
-    dailyUfView(w, s.projectionChanges) +
-    title('Formularios por coordinador') +
+      : '') : empty('Selecciona «Crear semana» para comenzar.');
+  const forms = w ? title('Formularios por coordinador', w.forms.length && !w.closed ? action('batch-links', 'Enviar formularios', '', true) : '') +
     w.forms
       .map(
         (f) =>
@@ -203,8 +205,17 @@ function projection(s) {
               .join(''),
           )}</details>`,
       )
-      .join('')
-  );
+      .join('') : '';
+  const panes = {
+    summary: worksheet,
+    goals: monthlyGoalsView(s.goalMonth,s.monthlyGoals),
+    daily: w ? dailyUfView(w, s.projectionChanges) : '',
+    forms,
+  };
+  const sections = projectionSections.filter(([id]) => w || id === 'summary' || id === 'goals');
+  return `<div class="projection-sections" role="group" aria-label="Vistas de proyección">
+      ${sections.map(([id,label]) => `<button type="button" data-projection-section="${id}" aria-pressed="${s.projectionSection === id}">${label}</button>`).join('')}
+    </div>${sections.map(([id]) => `<div data-projection-pane="${id}" ${s.projectionSection === id ? '' : 'hidden'}>${panes[id]}</div>`).join('')}`;
 }
 function interviews(s) {
   const w = s.week,
@@ -285,8 +296,7 @@ function history(s) {
     title(
       'Semanas de la unidad',
       action('report-preview', 'Vista previa') +
-        action('export-xlsx', 'Descargar Excel') +
-        action('export-pdf', 'Descargar PDF'),
+        actionMenu('Descargar', action('export-xlsx', 'Descargar Excel') + action('export-pdf', 'Descargar PDF')),
     ) +
     `<div class="toolbar"><label>Desde <input type="date" id="from" value="${esc(s.from)}"></label><label>Hasta <input type="date" id="to" value="${esc(s.to)}"></label></div>` +
     table(
@@ -319,8 +329,8 @@ function history(s) {
 }
 function view(s) {
   const renderer = [calendar, roster, projection, interviews, minutes, history][s.tab];
-  const content = s.tab >= 2 && s.tab <= 4 && !s.week
-    ? (s.tab === 2 ? monthlyGoalsView(s.goalMonth,s.monthlyGoals) : '') + empty('Crea la primera semana para comenzar.')
+  const content = (s.tab === 3 || s.tab === 4) && !s.week
+    ? empty('Crea la primera semana para comenzar.')
     : renderer(s);
   return shell(
     s,

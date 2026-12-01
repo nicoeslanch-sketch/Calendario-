@@ -56,6 +56,14 @@ test('permite ocultar carpetas vacías y distribuye las tareas por título de ca
   await hide.uncheck();
   await expect(board.getByRole('heading', { name: 'Carpeta libre' })).toBeVisible();
   await hide.check();
+  const more = page.locator('.minute-more summary');
+  await expect(page.getByRole('button', { name: 'Guardar borrador' })).toBeHidden();
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('button', { name: 'Guardar borrador' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Analizar minuta' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('dialog')).toBeVisible();
   await page.getByRole('button', { name: /Guardar minuta y distribuir/ }).click();
 
   await expect(page.locator('.assignment-group-heading h2')).toHaveText(['Acuerdos', 'Ventas']);

@@ -215,7 +215,13 @@ function minuteEditor() {
     <div class="notebook-workspace"><section class="capture-column" data-drop-folder=""><h3>Puntos de la reunión <span>${loose.length}</span></h3><p class="hint">Enter crea una tarjeta. Shift + Enter permite seguir escribiendo. Arrástrala a una carpeta o usa su selector.</p><textarea id="point-input" placeholder="Escribe una idea, acuerdo o pendiente…" aria-label="Nuevo punto de la minuta" rows="5" maxlength="20000">${esc(m.pendingText || '')}</textarea><button class="button small add-point" data-action="add-point">+ Añadir punto</button><div class="loose-points">${loose.map(noteCard).join('')}</div></section>
     <section class="folders-board" aria-label="Carpetas de la minuta">${visibleFolders.length ? visibleFolders.map((f) => `<section class="folder-column" data-drop-folder="${f.id}"><header><span class="folder-icon">▱</span><h3>${esc(f.name)}</h3><b>${m.notes.filter((n) => n.folder_id === f.id).length}</b>${trash('folder-in-minute', f.id, f.name)}</header><label class="folder-owner">Responsable<select data-folder-owner="${f.id}">${options(f.assignee)}</select></label><label class="folder-date">Fecha de carpeta (opcional)<input type="date" data-folder-date="${f.id}" min="2000-01-01" max="2200-12-31" value="${esc(f.scheduled_date || '')}"><small>Se aplica a sus tareas salvo que elijas otra fecha o «Sin fecha».</small></label><button type="button" class="convert-folder text-button" data-convert-folder="${f.id}">◷ Convertir en hito histórico</button><div class="folder-points">${m.notes.filter((n) => n.folder_id === f.id).map(noteCard).join('') || '<div class="drop-hint">Arrastra tus puntos aquí<br>o elige esta carpeta en una tarjeta.</div>'}</div></section>`).join('') : hiddenCount ? '<div class="folder-placeholder"><p>Selecciona una carpeta en un punto para volver a mostrarla.</p></div>' : '<div class="folder-placeholder"><span>▱</span><h3>Cada tema, en su carpeta.</h3><p>Agrega una carpeta, elige su responsable y reúne los puntos relacionados.</p></div>'}</section></div>
     ${m.analysis ? `<section class="analysis"><div class="analysis-heading"><div><span class="eyebrow">REVISIÓN ANTES DE DISTRIBUIR</span><h2>Resumen por carpeta</h2></div><span class="badge done">${m.analysis.task_count} tareas</span></div><p class="hint">Síntesis basada en tu punteo. Se conservan los acuerdos escritos; los puntos marcados como contexto no generan tareas.</p>${m.analysis.folders.map((f) => `<article><h3>▱ ${esc(f.name)} <small>→ ${esc(person(f.assignee)?.name)}</small></h3><label>Resumen editable<textarea data-summary="${f.id}" rows="3" maxlength="10000">${esc(f.summary)}</textarea></label><p>${f.tasks.length} tareas para distribuir${f.agreements.length ? ` · ${f.agreements.length} acuerdos identificados` : ''}</p></article>`).join('')}</section>` : ''}
-    <footer class="notebook-actions"><span>${m.notes.length} puntos · ${m.folders.length} carpetas</span><div>${m.state !== 'published' ? '<button class="button" data-action="save-draft">Guardar borrador</button>' : ''}<button class="button" data-action="analyze">Analizar minuta</button><button class="button primary" data-action="publish" ${state.busy ? 'disabled' : ''}>${state.busy ? 'Guardando…' : 'Guardar minuta y distribuir'} →</button></div></footer>`;
+    <footer class="notebook-actions"><span>${m.notes.length} puntos · ${m.folders.length} carpetas</span><div>
+      <details class="minute-more"><summary class="button">Más acciones</summary><div>
+        ${m.state !== 'published' ? '<button class="button" data-action="save-draft">Guardar borrador</button>' : ''}
+        <button class="button" data-action="analyze">Analizar minuta</button>
+      </div></details>
+      <button class="button primary" data-action="publish" ${state.busy ? 'disabled' : ''}>${state.busy ? 'Guardando…' : 'Guardar minuta y distribuir'} →</button>
+    </div></footer>`;
 }
 function milestoneEditor() {
   const h = state.editor;
@@ -431,9 +437,16 @@ root.addEventListener('keydown', (event) => {
     event.preventDefault(); document.querySelector('[data-hito-new]')?.focus();
   }
   if (event.target.id === 'point-input' && event.key === 'Enter' && !event.shiftKey) { event.preventDefault(); try { addPoints(); } catch (error) { fail(error); } }
-  if (event.key === 'Escape') closeModal();
+  if (event.key === 'Escape') {
+    const menu = event.target.closest('.minute-more[open]');
+    if (menu) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    } else closeModal();
+  }
   if (event.key === 'Tab' && state.modal) {
-    const focusable = [...document.querySelectorAll('.dialog button:not([disabled]),.dialog input,.dialog textarea,.dialog select')].filter((el) => !el.closest('[hidden]'));
+    const focusable = [...document.querySelectorAll('.dialog button:not([disabled]),.dialog input,.dialog textarea,.dialog select,.dialog summary')]
+      .filter((el) => el.getClientRects().length);
     if (event.shiftKey && event.target === focusable[0]) { event.preventDefault(); focusable.at(-1)?.focus(); }
     if (!event.shiftKey && event.target === focusable.at(-1)) { event.preventDefault(); focusable[0]?.focus(); }
   }

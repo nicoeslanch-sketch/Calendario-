@@ -2,7 +2,7 @@
   box-sizing: border-box;
 }
 .roster-register{background:white;border:1px solid #d5dfe7;border-radius:8px;overflow:hidden}
-.roster-head,.roster-group summary{display:grid;grid-template-columns:minmax(0,2fr) minmax(70px,.8fr) minmax(64px,.6fr);align-items:center;gap:8px;padding:10px 14px}
+.roster-head,.roster-group > summary{display:grid;grid-template-columns:minmax(0,2fr) minmax(70px,.8fr) minmax(64px,.6fr);align-items:center;gap:8px;padding:10px 14px}
 .roster-head{background:#eaf0f4;font-weight:700;font-size:.86rem}
 .commercial .roster-group{border:0;border-top:1px solid #e3e9ed;border-radius:0;margin:0;padding:0}
 .roster-group summary>span:first-child::before{content:'+';display:inline-block;width:16px;color:#126649}
@@ -394,12 +394,12 @@ body.commercial {
 .capture details {
   margin-bottom: 10px;
 }
-.group summary,
+.group > summary,
 .capture summary {
   cursor: pointer;
   font-weight: 650;
 }
-.group[open] summary,
+.group[open] > summary,
 .capture details[open] summary {
   margin-bottom: 12px;
 }
@@ -527,6 +527,79 @@ body.commercial {
 .summary {
   font-weight: 600;
 }
+.commercial .mobile-sections {
+  display: none;
+}
+.projection-sections {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 16px 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #d9e3e8;
+}
+.commercial .projection-sections button {
+  border-color: transparent;
+  background: transparent;
+}
+.commercial .projection-sections button:hover {
+  background: #edf4f0;
+}
+.commercial .projection-sections button[aria-pressed='true'] {
+  background: #e2f0e8;
+  border-color: #b8d6c7;
+  color: #095b41;
+}
+.action-menu {
+  position: relative;
+}
+.action-menu > summary {
+  list-style: none;
+}
+.action-menu > summary::-webkit-details-marker {
+  display: none;
+}
+.action-menu > summary::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  margin: 0 2px 3px 9px;
+  border: solid currentColor;
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.action-menu > summary:focus-visible {
+  outline: 3px solid #2b94ac;
+  outline-offset: 2px;
+}
+.action-menu-options {
+  position: absolute;
+  top: calc(100% + 5px);
+  left: 0;
+  z-index: 5;
+  min-width: max-content;
+  display: grid;
+  gap: 3px;
+  padding: 5px;
+  background: white;
+  border: 1px solid #c4d1cc;
+  border-radius: 8px;
+  box-shadow: 0 6px 16px #183c371a;
+}
+.commercial .action-menu-options button {
+  justify-content: flex-start;
+  border-color: transparent;
+}
+.sectionhead .action-menu-options {
+  left: auto;
+  right: 0;
+}
+@media (max-width: 440px) {
+  .sectionhead .action-menu-options {
+    right: auto;
+    left: 0;
+  }
+}
 @media (max-width: 780px) {
   .layout {
     display: block;
@@ -544,13 +617,22 @@ body.commercial {
   .sideTitle {
     margin: 6px 0;
   }
-  .layout nav {
-    display: flex;
-    overflow: auto;
+  .layout nav[aria-label='Secciones comerciales'] {
+    display: none;
   }
-  .layout nav button {
-    flex-shrink: 0;
-    padding: 7px;
+  .commercial .mobile-sections {
+    display: grid;
+    gap: 4px;
+    color: #e5efea;
+    margin: 8px 0;
+  }
+  .mobile-sections select {
+    min-height: 40px;
+    width: 100%;
+  }
+  .commercial .projection-sections button {
+    flex: 1 0 calc(50% - 6px);
+    min-height: 40px;
   }
   .identity {
     display: flex;
