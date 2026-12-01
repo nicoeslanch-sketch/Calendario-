@@ -1,21 +1,22 @@
 import { GROUPS, approved, monday, offsetDay, projectionTotals, today, totals } from './model.js';
 import { dailyUfForForm, sumUf } from './uf-daily.js';
 
-function createDemo(unit) {
+function createDemo(unit, coordinatorNames) {
   const start = monday(today());
   const end = offsetDay(start, 6);
-  const roster = [
-    { id: 'coord-a', name: 'Equipo Cordillera', status: 'Activo' },
-    { id: 'agent-a', name: 'Ejecutivo de ejemplo A', status: 'Activo', parent: 'coord-a' },
-    { id: 'coord-b', name: 'Equipo Valle', status: 'Activo' },
-    { id: 'agent-b', name: 'Ejecutivo de ejemplo B', status: 'Activo', parent: 'coord-b' },
-  ].map(member => ({ ...member, effective: start }));
+  const roster = coordinatorNames.flatMap((name, index) => {
+    const coordinator = 'coord-' + (index + 1);
+    return [
+      { id: coordinator, name, status: 'Activo', effective: start },
+      { id: 'agent-' + (index + 1), name: 'Ejecutivo de ejemplo ' + (index + 1), status: 'Activo', parent: coordinator, effective: start },
+    ];
+  });
   const catalog = GROUPS.map(group => ({ name: group, grouping: group }));
   const meetings = [
     { id: 'event-a', title: 'Entrevista de seguimiento', kind: 'Entrevista', day: start,
-      coordinator: 'coord-a', begins: '10:00', ends: '10:30', status: 'Realizada', goal: 'Revisar avance de la semana' },
+      coordinator: 'coord-1', begins: '10:00', ends: '10:30', status: 'Realizada', goal: 'Revisar avance de la semana' },
     { id: 'event-b', title: 'Revisión de proyección', kind: 'Reunión', day: offsetDay(start, 3),
-      coordinator: 'coord-b', begins: '09:30', ends: '10:00', status: 'Programada', goal: 'Revisar compromisos' },
+      coordinator: 'coord-2', begins: '09:30', ends: '10:00', status: 'Programada', goal: 'Revisar compromisos' },
   ];
   const history = new Map();
   const goals = new Map();
@@ -30,30 +31,31 @@ function createDemo(unit) {
   }
   function exampleWeek(weekStart, period, closed = false) {
     const forms = activeForms();
-    const examples = [[24.5, 38, 19.75], [16, 28.25, 35]];
+    const examples = [[24.5, 38, 19.75], [16, 28.25, 35], [20, 34.5, 25], [31, 23.5, 28], [19, 29, 33.5], [30, 26, 18.5]];
     for (const [index, form] of forms.entries()) {
-      const rows = examples[index].map((ufReal, day) => ({
+      const rows = examples[index % examples.length].map((ufReal, day) => ({
         executive: form.roster[0].id, day: offsetDay(weekStart, day),
-        status: 'Gestión', source: GROUPS[index], ufReal, ufPlan: 35, real: 1, plan: 2, p: 2, r: 1,
+        status: 'Gestión', source: GROUPS[index % GROUPS.length], ufReal, ufPlan: 35, real: 1, plan: 2, p: 2, r: 1,
       }));
       Object.assign(form, { approved: rows, reported: rows, state: 'Aprobado' });
     }
     const week = {
       id: crypto.randomUUID(), unit, start_date: weekStart, end_date: offsetDay(weekStart, 6),
-      period, target: 220, closed, catalog, forms, minutes: [], tasks: [], events: [],
+      period, target: forms.length * 110, closed, catalog, forms, minutes: [], tasks: [], events: [],
     };
     weeks.push(week);
     return week;
   }
   const current = exampleWeek(start, 'Semana de demostración');
-  goals.set(today().slice(0,7) + ':coord-a', { target:150, version:1 });
-  goals.set(today().slice(0,7) + ':coord-b', { target:120, version:1 });
+  for (const [index, form] of current.forms.entries()) {
+    goals.set(today().slice(0,7) + ':' + form.coordinator, { target:120 + (index % 3) * 15, version:1 });
+  }
   current.minutes.push({
-    id: 'minute-a', title: 'Seguimiento comercial', day: start, participants: 'Equipo Cordillera, Equipo Valle',
+    id: 'minute-a', title: 'Seguimiento comercial', day: start, participants: current.forms.slice(0,2).map(form => form.name).join(', '),
     goals: 'Revisar avance por jornada', agreements: 'Actualizar la proyección antes del cierre',
   });
   current.tasks.push({
-    id: 'task-a', minute: 'minute-a', title: 'Actualizar proyección', coordinator: 'coord-a',
+    id: 'task-a', minute: 'minute-a', title: 'Actualizar proyección', coordinator: 'coord-1',
     due: offsetDay(start, 4), priority: 'Media', status: 'Pendiente',
   });
   const previous = exampleWeek(offsetDay(start, -7), 'Semana anterior de ejemplo', true);
