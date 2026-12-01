@@ -6,7 +6,8 @@ import { analyzeMinute, cleanLine, elapsedSince, minutePayload, STATUS } from '.
 import { mountCalendar } from './main.js';
 import { folderToMilestone, taskCounts, reuseMilestone } from './lib/milestones.js';
 import { canViewTasks, taskProfiles } from './lib/task-access.js';
-import { PRIORITIES, normalizePriority, sortTasksByPriority } from './lib/priorities.js';
+import { PRIORITIES, normalizePriority } from './lib/priorities.js';
+import { groupAssignmentsByFolder } from './lib/task-groups.js';
 import { scheduledDate, shortDate } from './lib/scheduling.js';
 
 const root = document.querySelector('#app');
@@ -93,21 +94,26 @@ function minutesView() {
     ${list.map(minuteCard).join('')}</section>`;
 }
 function tasksView() {
-  const filtered = sortTasksByPriority(state.data.tasks.filter((t) => t.assignee === state.selected && (state.status === 'all' || t.status === state.status) && (t.title + t.folder_name).toLocaleLowerCase().includes(state.search.toLocaleLowerCase())));
+  const filtered = state.data.tasks.filter((t) => t.assignee === state.selected
+    && (state.status === 'all' || t.status === state.status)
+    && `${t.title} ${t.folder_name || 'Sin carpeta'} ${t.minute_title || ''}`.toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));
+  const groups = groupAssignmentsByFolder(filtered);
   const assigned = state.data.tasks.filter((t) => t.assignee === state.selected);
   const visibleProfiles = taskProfiles(state.profiles, state.profile);
   const stats = Object.keys(STATUS).map((s) => [s, assigned.filter((t) => t.status === s).length]);
-  return intro('UN EQUIPO, EL MISMO PANORAMA', 'Distribución de tareas', 'Las tareas más importantes primero: prioridad alta, media y baja. Consulta sus estados y carpetas de origen.',
+  return intro('UN EQUIPO, EL MISMO PANORAMA', 'Distribución de tareas', 'Consulta las tareas por carpeta y revisa la minuta de origen de cada una.',
     ['nicolas','benjamin'].includes(state.profile) ? '<button class="button" data-action="add-profile">+ Agregar integrante</button>' : '') +
     `<div class="assignee-tabs" role="tablist" aria-label="Tareas por responsable">${visibleProfiles.map((p) => `<button role="tab" aria-selected="${state.selected === p.id}" data-assignee="${esc(p.id)}" class="${state.selected === p.id ? 'active' : ''}">${avatar(p)}<span>Tareas ${esc(firstName(p.id))}</span><b>${state.data.tasks.filter((t) => t.assignee === p.id && t.status !== 'terminada').length}</b></button>`).join('')}</div>
     <div class="task-stats">${stats.map(([s,n]) => `<button data-status-filter="${s}" class="stat ${s} ${state.status === s ? 'selected' : ''}"><span class="status-dot"></span><strong>${n}</strong><span>${STATUS[s]}</span></button>`).join('')}</div>
     <div class="section-line"><button class="text-button" data-status-filter="all">Ver todos los estados</button><label class="search"><span>⌕</span><input data-search value="${esc(state.search)}" placeholder="Buscar tareas" aria-label="Buscar tareas"></label></div>
-    <div class="priority-legend" aria-label="Orden por prioridad"><span>Ordenadas por prioridad:</span>${Object.keys(PRIORITIES).map(priorityBadge).join('')}</div>
-    <section class="task-list">${filtered.length ? filtered.map((t) => {
+    <div class="priority-legend" aria-label="Prioridades de tareas"><span>Prioridad dentro de cada carpeta</span>${Object.keys(PRIORITIES).map(priorityBadge).join('')}</div>
+    <div class="assignment-groups">${groups.length ? groups.map(({ title, tasks }, index) => `<section class="assignment-group" aria-labelledby="assignment-folder-${index}">
+      <header class="assignment-group-heading"><h2 id="assignment-folder-${index}">${esc(title)}</h2><span>${tasks.length} ${tasks.length === 1 ? 'tarea' : 'tareas'}</span></header>
+      <div class="task-list">${tasks.map((t) => {
       const editable = t.assignee === state.profile || t.owner_id === state.profile;
-      return `<article class="assignment ${t.status} priority-${normalizePriority(t.priority)}">${editable ? trash('assignment', t.id, t.title) : ''}<span class="task-mark">${t.status === 'terminada' ? '✓' : t.status === 'iniciada' ? '◴' : '○'}</span><div class="assignment-body"><div class="task-source"><span>▱ ${esc(t.folder_name)}</span><span>${esc(t.minute_title)}</span>${priorityBadge(t.priority)}</div><h2>${esc(t.title)}</h2><p>${t.started_at ? `<span data-elapsed="${t.started_at}">Inició ${elapsedSince(t.started_at)}</span><span class="exact-time"> · ${date(t.started_at)}</span>` : 'Todavía no iniciada'}${t.completed_at ? ` · Terminada el ${date(t.completed_at)}` : ''}</p><small>Creada por ${esc(person(t.owner_id)?.name)}</small></div>
+      return `<article class="assignment ${t.status} priority-${normalizePriority(t.priority)}">${editable ? trash('assignment', t.id, t.title) : ''}<span class="task-mark">${t.status === 'terminada' ? '✓' : t.status === 'iniciada' ? '◴' : '○'}</span><div class="assignment-body"><div class="task-source">${t.minute_title ? `<span>Minuta · ${esc(t.minute_title)}</span>` : ''}${priorityBadge(t.priority)}</div><h3>${esc(t.title)}</h3><p>${t.started_at ? `<span data-elapsed="${t.started_at}">Inició ${elapsedSince(t.started_at)}</span><span class="exact-time"> · ${date(t.started_at)}</span>` : 'Todavía no iniciada'}${t.completed_at ? ` · Terminada el ${date(t.completed_at)}` : ''}</p><small>Creada por ${esc(person(t.owner_id)?.name)}</small></div>
       <div class="task-control">${t.scheduled_date ? `<button class="text-button" data-calendar-date="${esc(t.scheduled_date)}">▦ ${esc(shortDate(t.scheduled_date))}</button>` : '<small>Sin fecha</small>'}<label class="sr-only" for="task-${t.id}">Estado de ${esc(t.title)}</label><select id="task-${t.id}" data-task-status="${t.id}" ${editable ? '' : 'disabled'}>${Object.entries(STATUS).map(([v,l]) => `<option value="${v}" ${t.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select>${editable ? '' : '<small>Solo consulta</small>'}</div></article>`;
-    }).join('') : empty('Todo por construir', 'Aquí aparecerán las tareas de este integrante al guardar y distribuir una minuta.', '☑')}</section>`;
+    }).join('')}</div></section>`).join('') : empty('Sin tareas para mostrar', 'Aquí aparecerán las tareas de este integrante al guardar y distribuir una minuta.', '☑')}</div>`;
 }
 function milestonesView() {
   const list = state.data.milestones.filter((h) => (h.title + h.guidelines + h.plan).toLocaleLowerCase().includes(state.search.toLocaleLowerCase()));
@@ -188,17 +194,26 @@ function noteSchedule(note) {
   const date = scheduledDate(note, state.editor.folders);
   return `<div class="note-schedule"><label>Calendario<select data-note-schedule="${note.id}" ${note.actionable === false ? 'disabled' : ''}><option value="folder" ${mode === 'folder' ? 'selected' : ''}>Usar fecha de carpeta</option><option value="custom" ${mode === 'custom' ? 'selected' : ''}>Fecha propia</option><option value="none" ${mode === 'none' ? 'selected' : ''}>Sin fecha</option></select></label>${mode === 'custom' ? `<label>Fecha opcional<input type="date" min="2000-01-01" max="2200-12-31" data-note-date="${note.id}" value="${esc(note.scheduled_date || '')}"></label>` : ''}<small>${date && note.actionable !== false ? `▦ ${esc(shortDate(date))} · Se agenda al distribuir` : 'Sin fecha: solo en distribución'}</small></div>`;
 }
+function emptyFoldersKey() {
+  return `pdr-hide-empty-folders-${state.profile}`;
+}
 function minuteEditor() {
   const m = state.editor;
   const loose = m.notes.filter((n) => !m.folders.some((f) => f.id === n.folder_id));
   const used = new Set(m.folders.map((f) => f.id));
+  const filled = new Set(m.notes.map((note) => note.folder_id));
+  const hideEmpty = sessionStorage.getItem(emptyFoldersKey()) === '1';
+  const visibleFolders = hideEmpty ? m.folders.filter((f) => filled.has(f.id)) : m.folders;
+  const hiddenCount = m.folders.length - visibleFolders.length;
   return `<div class="notebook-top"><span class="eyebrow">CUADERNO DE REUNIONES</span><span class="private-label">⌑ Privada · ${esc(firstName(state.profile))}</span>${trash('minute', m.id, m.title || 'esta minuta')}</div>
     <input class="minute-title-input" name="minute-title" placeholder="Título de la minuta" maxlength="180" value="${esc(m.title)}" aria-label="Título de la minuta">
     <div class="notebook-toolbar"><span>Organiza tu punteo en carpetas y elige la prioridad de cada tarea.</span><div><select data-folder-library aria-label="Agregar carpeta existente"><option value="">Mis carpetas guardadas</option>${state.data.folders.filter((f) => !used.has(f.id)).map((f) => `<option value="${f.id}">${esc(f.name)}</option>`).join('')}</select><button class="button small" data-action="toggle-folder-form">+ Agregar carpeta</button></div></div>
+    <div class="folder-visibility"><label><input type="checkbox" data-hide-empty-folders ${hideEmpty ? 'checked' : ''}> Ocultar carpetas vacías</label>
+    ${hiddenCount ? `<span>${hiddenCount} ${hiddenCount === 1 ? 'carpeta oculta' : 'carpetas ocultas'}</span>` : ''}</div>
     ${folderLibrary()}
     <form id="folder-form" class="folder-form" hidden><label>Nombre de carpeta<input name="name" required maxlength="100" placeholder="Ej.: Evento de fin de año"></label><label>Responsable<select name="assignee">${options(state.profile)}</select></label><button class="button primary small">Crear carpeta</button></form>
     <div class="notebook-workspace"><section class="capture-column" data-drop-folder=""><h3>Puntos de la reunión <span>${loose.length}</span></h3><p class="hint">Enter crea una tarjeta. Shift + Enter permite seguir escribiendo. Arrástrala a una carpeta o usa su selector.</p><textarea id="point-input" placeholder="Escribe una idea, acuerdo o pendiente…" aria-label="Nuevo punto de la minuta" rows="5" maxlength="20000">${esc(m.pendingText || '')}</textarea><button class="button small add-point" data-action="add-point">+ Añadir punto</button><div class="loose-points">${loose.map(noteCard).join('')}</div></section>
-    <section class="folders-board" aria-label="Carpetas de la minuta">${m.folders.length ? m.folders.map((f) => `<section class="folder-column" data-drop-folder="${f.id}"><header><span class="folder-icon">▱</span><h3>${esc(f.name)}</h3><b>${m.notes.filter((n) => n.folder_id === f.id).length}</b>${trash('folder-in-minute', f.id, f.name)}</header><label class="folder-owner">Responsable<select data-folder-owner="${f.id}">${options(f.assignee)}</select></label><label class="folder-date">Fecha de carpeta (opcional)<input type="date" data-folder-date="${f.id}" min="2000-01-01" max="2200-12-31" value="${esc(f.scheduled_date || '')}"><small>Se aplica a sus tareas salvo que elijas otra fecha o «Sin fecha».</small></label><button type="button" class="convert-folder text-button" data-convert-folder="${f.id}">◷ Convertir en hito histórico</button><div class="folder-points">${m.notes.filter((n) => n.folder_id === f.id).map(noteCard).join('') || '<div class="drop-hint">Arrastra tus puntos aquí<br>o elige esta carpeta en una tarjeta.</div>'}</div></section>`).join('') : '<div class="folder-placeholder"><span>▱</span><h3>Cada tema, en su carpeta.</h3><p>Agrega una carpeta, elige su responsable y reúne los puntos relacionados.</p></div>'}</section></div>
+    <section class="folders-board" aria-label="Carpetas de la minuta">${visibleFolders.length ? visibleFolders.map((f) => `<section class="folder-column" data-drop-folder="${f.id}"><header><span class="folder-icon">▱</span><h3>${esc(f.name)}</h3><b>${m.notes.filter((n) => n.folder_id === f.id).length}</b>${trash('folder-in-minute', f.id, f.name)}</header><label class="folder-owner">Responsable<select data-folder-owner="${f.id}">${options(f.assignee)}</select></label><label class="folder-date">Fecha de carpeta (opcional)<input type="date" data-folder-date="${f.id}" min="2000-01-01" max="2200-12-31" value="${esc(f.scheduled_date || '')}"><small>Se aplica a sus tareas salvo que elijas otra fecha o «Sin fecha».</small></label><button type="button" class="convert-folder text-button" data-convert-folder="${f.id}">◷ Convertir en hito histórico</button><div class="folder-points">${m.notes.filter((n) => n.folder_id === f.id).map(noteCard).join('') || '<div class="drop-hint">Arrastra tus puntos aquí<br>o elige esta carpeta en una tarjeta.</div>'}</div></section>`).join('') : hiddenCount ? '<div class="folder-placeholder"><p>Selecciona una carpeta en un punto para volver a mostrarla.</p></div>' : '<div class="folder-placeholder"><span>▱</span><h3>Cada tema, en su carpeta.</h3><p>Agrega una carpeta, elige su responsable y reúne los puntos relacionados.</p></div>'}</section></div>
     ${m.analysis ? `<section class="analysis"><div class="analysis-heading"><div><span class="eyebrow">REVISIÓN ANTES DE DISTRIBUIR</span><h2>Resumen por carpeta</h2></div><span class="badge done">${m.analysis.task_count} tareas</span></div><p class="hint">Síntesis basada en tu punteo. Se conservan los acuerdos escritos; los puntos marcados como contexto no generan tareas.</p>${m.analysis.folders.map((f) => `<article><h3>▱ ${esc(f.name)} <small>→ ${esc(person(f.assignee)?.name)}</small></h3><label>Resumen editable<textarea data-summary="${f.id}" rows="3" maxlength="10000">${esc(f.summary)}</textarea></label><p>${f.tasks.length} tareas para distribuir${f.agreements.length ? ` · ${f.agreements.length} acuerdos identificados` : ''}</p></article>`).join('')}</section>` : ''}
     <footer class="notebook-actions"><span>${m.notes.length} puntos · ${m.folders.length} carpetas</span><div>${m.state !== 'published' ? '<button class="button" data-action="save-draft">Guardar borrador</button>' : ''}<button class="button" data-action="analyze">Analizar minuta</button><button class="button primary" data-action="publish" ${state.busy ? 'disabled' : ''}>${state.busy ? 'Guardando…' : 'Guardar minuta y distribuir'} →</button></div></footer>`;
 }
@@ -384,6 +399,12 @@ root.addEventListener('change', async (event) => {
   try {
     if (input.hasAttribute('data-hito-files')) { await uploadDocuments([...input.files]); return; }
     if (input.dataset.hitoTaskState) { state.editor.tasks.find((t) => t.id === input.dataset.hitoTaskState).completed = input.value === 'done'; render(); }
+    if (input.hasAttribute('data-hide-empty-folders')) {
+      sessionStorage.setItem(emptyFoldersKey(), input.checked ? '1' : '0');
+      render();
+      document.querySelector('[data-hide-empty-folders]')?.focus();
+      return;
+    }
     if (input.dataset.moveNote) { state.editor.notes.find((n) => n.id === input.dataset.moveNote).folder_id = input.value; invalidate(); render(); }
     if (input.dataset.folderOwner) { state.editor.folders.find((f) => f.id === input.dataset.folderOwner).assignee = input.value; invalidate(); }
     if (input.dataset.actionable) { state.editor.notes.find((n) => n.id === input.dataset.actionable).actionable = input.checked; invalidate(); render(); }

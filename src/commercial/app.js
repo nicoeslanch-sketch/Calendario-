@@ -51,6 +51,7 @@ const s = {
   monthlyGoals: [],
 };
 const drafts = new Map();
+const sharedForms = new Map();
 const client =
   !s.demo && configUrl && key
     ? createClient(configUrl, key, {
@@ -162,8 +163,10 @@ async function refresh(weekId = s.week?.id) {
 }
 function login() {
   root.innerHTML = `<main class="access">${brand}<small>Santa Clara · Workspace Comercial</small><h1>${esc(s.unit)}</h1><p>Acceso de ${esc(UNITS[s.unit])} y administración autorizada.</p>
-   <form data-form="login" class="fields">${field('email', 'Correo de trabajo', 'email', '', 'required autocomplete="email"')}${field('password', 'Contraseña', 'password', '', 'autocomplete="current-password"')}
-   <button class="primary" name="method" value="password">Entrar</button><button name="method" value="email">Recibir enlace por correo</button></form>
+   <form data-form="login" class="fields">${field('email', 'Correo de trabajo', 'email', '', 'required autocomplete="email"')}
+   <button class="primary" name="method" value="email">Recibir enlace por correo</button>
+   <details><summary>Ya tengo contraseña</summary>${field('password', 'Contraseña', 'password', '', 'autocomplete="current-password"')}
+   <button name="method" value="password">Entrar</button></details></form>
    <div class="actions"><a href="/?unidad=${esc(s.unit)}&amp;demo=1">Recorrer la demo</a><a href="/?inicio">Volver a los perfiles</a></div></main>`;
 }
 function coords(list = s.data.roster) {
@@ -180,13 +183,37 @@ function changeMonth(delta) {
   }
   render();
 }
-function links(f, raw) {
-  const href = new URL('/?formulario', location.origin);
-  href.hash = raw;
-  pop(
-    'Enlace individual',
-    `<p>${esc(f.name)} · ${labelWeek(s.week)}</p><label>Enlace para el coordinador<input readonly id="shareUrl" value="${esc(href.href)}"></label><div class="actions">${action('copy', 'Copiar enlace')}<a class="button primary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(`Formulario ${s.unit} · ${labelWeek(s.week)}\n${href.href}`)}">Compartir por WhatsApp</a></div><p class="hint">Vigencia de siete días. Al generar otro enlace se revoca el anterior.</p>`,
-  );
+async function shareUrl(form) {
+  const url = new URL('/?formulario', location.origin);
+  if (s.demo) {
+    const coordinator = demoWorkspace.coordinatorIndex(form.coordinator);
+    if (coordinator < 0) throw Error('Elige un coordinador de la dotación.');
+    for (const [key, value] of Object.entries({
+      demo: '1', unidad: s.unit, coordinador: coordinator, inicio: s.week.start_date, termino: s.week.end_date,
+    })) url.searchParams.set(key, value);
+    return url.href;
+  }
+  const current = sharedForms.get(form.id);
+  if (current && Date.parse(form.expires) > Date.now() && current.expires === form.expires) {
+    url.hash = current.token;
+  } else {
+    if (Date.parse(form.expires) > Date.now() && !confirm(`¿Reemplazar el enlace vigente de ${form.name}?`)) return null;
+    const { token } = await call('link', { week: s.week.id, form: form.id, version: form.version });
+    await refresh();
+    sharedForms.set(form.id, { token, expires: wf(form.id).expires });
+    url.hash = token;
+  }
+  return url.href;
+}
+function shareControls(form, url) {
+  const subject = `Formulario de entrevistas · ${s.unit}`;
+  const message = `Hola, ${form.name}. Completa el formulario de entrevistas de la semana ${labelWeek(s.week)}.\n${url}`;
+  return `<section class="share-form"><h3>${esc(form.name)}</h3><label>Enlace individual<input readonly data-share="${esc(form.id)}" value="${esc(url)}"></label>
+    <div class="actions">${action('copy', 'Copiar enlace', form.id)}
+      <a class="button primary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(message)}">Enviar por WhatsApp</a>
+      <a class="button" href="mailto:?subject=${encodeURIComponent(subject)}&amp;body=${encodeURIComponent(message)}">Enviar por correo</a>
+      <a class="button" target="_blank" rel="noopener noreferrer" href="${esc(url)}">Abrir formulario</a>
+    </div></section>`;
 }
 async function handle(a, id) {
   const w = s.week;
@@ -287,27 +314,23 @@ async function handle(a, id) {
     }
     case 'link': {
       const f = wf(id);
-      if (f.expires && !confirm('¿Reemplazar el enlace actual de este coordinador?')) return;
-      const { token } = await call('link', { week: w.id, form: id, version: f.version });
-      await refresh();
-      links(f, token);
+      const url = await shareUrl(f);
+      if (url) pop('Enviar formulario', shareControls(f, url));
       break;
     }
     case 'batch-links': {
       pop(
-        'Generar enlaces individuales',
+        'Enviar formularios',
         form(
           'batch-links',
           `<div class="wide"><label><input type="checkbox" id="all-links">Seleccionar todos</label>${w.forms.map((f) => `<label><input type="checkbox" name="chosen" value="${esc(f.id)}">${esc(f.name)} · ${esc(statusLabel(f))}</label>`).join('')}</div>`,
-          'Generar enlaces',
+          'Preparar enlaces',
         ),
       );
       break;
     }
     case 'copy': {
-      const input = id
-        ? modal.querySelector('input[data-share="' + CSS.escape(id) + '"]')
-        : modal.querySelector('#shareUrl');
+      const input = modal.querySelector('input[data-share="' + CSS.escape(id) + '"]');
       try {
         await navigator.clipboard.writeText(input.value);
         notify('Enlace copiado');
@@ -321,6 +344,7 @@ async function handle(a, id) {
       const f = wf(id);
       if (!confirm('¿Revocar este enlace individual?')) return;
       await call(a, { week: w.id, form: id, version: f.version });
+      sharedForms.delete(id);
       await refresh();
       break;
     }
@@ -561,8 +585,8 @@ async function handle(a, id) {
 }
 async function startCapture() {
   const data = await capture('read');
-  root.innerHTML = `<main class="mobileForm">${brand}<div class="sectionhead"><h1>Registro de entrevistas</h1><span class="tag">${s.demo ? 'Formulario de ejemplo' : 'Enlace individual'}</span></div>
-    ${s.demo ? `<div class="demo-banner"><span>Los cambios de esta demo se reinician al recargar.</span><a href="/?unidad=${esc(s.unit)}&amp;demo=1">Volver a la demo</a></div>` : ''}
+  root.innerHTML = `<main class="mobileForm">${brand}<div class="sectionhead"><h1>Registro de entrevistas</h1><span class="tag">Enlace individual</span></div>
+    ${s.demo ? '<p class="hint">Demostración pública. Las respuestas de prueba se conservan en esta página hasta recargar.</p>' : ''}
     <div class="capture-context"><span>Equipo <strong>${esc(data.unit)}</strong></span><span>Coordinador <strong>${esc(data.name)}</strong></span><span>Semana <strong>${labelWeek(data)}</strong></span></div>
     <p>${data.roster.length} ejecutivos · ${esc(data.state)}</p>${data.reason ? `<p class="hint">${esc(data.reason)}</p>` : ''}<div id="entries"></div></main>`;
   if (['Recibido', 'Aprobado'].includes(data.state)) {
@@ -707,7 +731,7 @@ document.addEventListener('submit', (e) => {
     if (name === 'login') {
       if (!client) throw Error('Falta configurar la conexión a Supabase.');
       sessionStorage.setItem('pdr-selected-unit', s.unit);
-      if (e.submitter?.value === 'email') {
+      if (e.submitter?.value !== 'password') {
         const { error } = await client.auth.signInWithOtp({
           email: p.email,
           options: { emailRedirectTo: location.origin + '/?unidad=' + s.unit },
@@ -724,27 +748,16 @@ document.addEventListener('submit', (e) => {
     if (name === 'batch-links') {
       const chosen = [...e.target.querySelectorAll('[name=chosen]:checked')].map((el) => wf(el.value));
       if (!chosen.length) throw Error('Selecciona al menos un coordinador.');
-      if (
-        chosen.some((f) => f.expires) &&
-        !confirm('¿Reemplazar los enlaces existentes de los coordinadores seleccionados?')
-      )
-        return;
-      pop('Enlaces individuales', '<div id="generated"></div>');
+      pop('Enviar formularios', '<div id="generated"></div>');
       const list = modal.querySelector('#generated');
       for (const f of chosen) {
         try {
-          const { token } = await call('link', { week: s.week.id, form: f.id, version: f.version });
-          const href = new URL('/?formulario', location.origin);
-          href.hash = token;
-          list.insertAdjacentHTML(
-            'beforeend',
-            `<section><label>${esc(f.name)}<input readonly data-share="${esc(f.id)}" value="${esc(href.href)}"></label><div class="actions">${action('copy', 'Copiar enlace', f.id)}<a class="button" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(href.href)}">WhatsApp</a></div></section>`,
-          );
+          const url = await shareUrl(wf(f.id));
+          if (url) list.insertAdjacentHTML('beforeend', shareControls(f, url));
         } catch (error) {
           list.insertAdjacentHTML('beforeend', `<p>${esc(f.name)} · ${esc(error.message)}</p>`);
         }
       }
-      await refresh();
       return;
     }
     if (name === 'import') {
@@ -778,7 +791,7 @@ async function start() {
     root.innerHTML = `<main class="access">${brand}<p role="status">Cargando la dotación de ${esc(s.unit)}…</p></main>`;
     try {
       const [{ createDemo }, names] = await Promise.all([import('./demo.js'), loadDemoCoordinatorNames()]);
-      demoWorkspace = createDemo(s.unit, names);
+      demoWorkspace = createDemo(s.unit, names, params.has('formulario') ? params : null);
       if (params.has('formulario')) await startCapture();
       else await refresh();
     } catch (error) {

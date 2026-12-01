@@ -45,12 +45,15 @@ const title = (heading, controls = '') =>
 function shell(s, content) {
   return `<div class="layout"><aside><a href="/?inicio" class="brand"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></a><div class="sideTitle">Workspace Comercial</div>
     <nav>${tabs.map((t, i) => `<button data-tab="${i}" aria-current="${s.tab === i ? 'page' : 'false'}"><span class="nav-icon nav-${navIcons[i]}" aria-hidden="true"></span>${t}</button>`).join('')}</nav>
-    <div class="identity"><strong>${s.demo ? 'Perfil de demostración' : s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.demo ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
+    <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.demo ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
-    ${s.demo ? `<div class="demo-banner"><div><strong>Modo demostración</strong><span>Coordinadores de la dotación. Metas, UF y ejecutivos de ejemplo. Los cambios se reinician al recargar.</span></div><a class="button" href="/?unidad=${esc(s.unit)}">Ingresar con mi cuenta</a></div>` : ''}
+    ${s.demo ? `<div class="demo-banner"><span>Demostración pública · Metas, UF y gestiones simuladas</span><a class="button" href="/?unidad=${esc(s.unit)}">Ingresar con mi cuenta</a></div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
       ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}
-      ${s.tab === 2 ? '<div class="actions"><a class="button" href="#monthly-goals-title">Metas mensuales</a>' + (s.week ? '<a class="button" href="#daily-uf-title">Ir a UF por día</a>' : '') + '</div>' : ''}</section>
+      ${s.tab === 2 || s.tab === 3 ? `<div class="actions">
+        ${s.tab === 2 ? '<a class="button" href="#monthly-goals-title">Metas mensuales</a>' + (s.week ? '<a class="button" href="#daily-uf-title">Ir a UF por día</a>' : '') : ''}
+        ${s.week?.forms.length && !s.week.closed ? action('batch-links', 'Enviar formularios', '', true) : ''}
+      </div>` : ''}</section>
     ${s.data.admin || (s.tab >= 2 && s.tab <= 4) ? `<div class="toolbar week-controls">
       ${s.tab >= 2 && s.tab <= 4 ? `<label>Semana comercial <select id="week" ${s.data.weeks.length ? '' : 'disabled'}>
       ${s.data.weeks.length ? options(s.data.weeks.map(w => [w.id, labelWeek(w)]),s.week?.id) : '<option>Sin semanas registradas</option>'}
@@ -177,7 +180,7 @@ function projection(s) {
   const buttons = (f) =>
     w.closed
       ? ''
-      : (s.demo ? '' : action('link', 'Generar enlace', f.id) + (f.expires ? action('revoke', 'Revocar', f.id) : '')) +
+      : action('link', 'Enviar formulario', f.id, true) + (!s.demo && f.expires ? action('revoke', 'Revocar', f.id) : '') +
         action('manual', 'Editar detalle', f.id);
   return (
     monthlyGoalsView(s.goalMonth,s.monthlyGoals) +
@@ -186,10 +189,7 @@ function projection(s) {
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'
       : '') +
     dailyUfView(w, s.projectionChanges) +
-    title(
-      'Formularios por coordinador',
-      s.demo ? sampleForm(s) : w.closed ? '' : action('batch-links', 'Generar enlaces individuales'),
-    ) +
+    title('Formularios por coordinador') +
     w.forms
       .map(
         (f) =>
@@ -216,7 +216,7 @@ function interviews(s) {
       ['Pendientes', fmt(all.pending)],
       ['UF vendidas', fmt(all.ufReal)],
     ]) +
-    title('Respuestas de coordinadores', s.demo ? sampleForm(s) : '') +
+    title('Respuestas de coordinadores') +
     table(
       ['Coordinador', 'Estado', 'Gestiones informadas', ''],
       w.forms
@@ -225,7 +225,8 @@ function interviews(s) {
             esc(f.name),
             badge(statusLabel(f)),
             f.reported.length,
-            action('review', 'Revisar respuesta', f.id),
+            '<div class="actions">' + action('review', 'Revisar respuesta', f.id) +
+              (w.closed ? '' : action('link', 'Enviar formulario', f.id)) + '</div>',
           ]),
         )
         .join(''),
@@ -245,7 +246,6 @@ function interviews(s) {
     )
   );
 }
-const sampleForm = (s) => `<a class="button" href="/?unidad=${esc(s.unit)}&amp;demo=1&amp;formulario" target="_blank" rel="noopener">Probar formulario</a>`;
 function minutes(s) {
   const w = s.week;
   return (
