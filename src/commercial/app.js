@@ -25,6 +25,7 @@ import {
 import { view, tr } from './views.js';
 import { editor } from './editor.js';
 import { updateProjection } from './projection.js';
+import { updateDailyUf } from './uf-daily-view.js';
 import './commercial.css';
 
 const root = document.querySelector('#app'),
@@ -92,6 +93,7 @@ async function rpc(name, args) {
   return data;
 }
 const call = (action, data = {}) => rpc('pdr_commercial', { p_unit: s.unit, p_action: action, p_data: data });
+const callUf = (action, data = {}) => rpc('pdr_commercial_uf', { p_unit: s.unit, p_action: action, p_data: data });
 const capture = (action, data = {}) =>
   rpc('pdr_commercial_form', { p_token: token, p_action: action, p_data: data });
 const render = () => {
@@ -103,21 +105,24 @@ const render = () => {
 async function saveProjection() {
   const draft = drafts.get(s.week?.id);
   if (!draft?.size) return;
-  const form = root.querySelector('[data-form=projection]');
-  if (form && !form.reportValidity()) throw Error('Revisa los valores de la proyección.');
-  if (form) form.inert = true;
+  const forms = [...root.querySelectorAll('[data-form=projection]')];
+  if (forms.some(form => !form.reportValidity())) throw Error('Revisa los valores de la proyección.');
+  for (const form of forms) form.inert = true;
   try {
-    await call('projection', { week: s.week.id, changes: [...draft.values()] });
+    const changes = [...draft.values()];
+    const hasDaily = changes.some(({ cells }) => Object.keys(cells).some(key => key.startsWith('ufDay:')));
+    if (hasDaily) await callUf('save', { week: s.week.id, changes });
+    else await call('projection', { week: s.week.id, changes });
     drafts.delete(s.week.id);
     await refresh();
   } finally {
-    if (form) form.inert = false;
+    for (const form of forms) form.inert = false;
   }
 }
 async function refresh(weekId = s.week?.id) {
   const [data, reports] = await Promise.all([
     call('load'),
-    s.tab === 5 ? call('report_index') : null,
+    s.tab === 5 ? callUf('report_index') : null,
   ]);
   const id = data.weeks.find((w) => w.id === weekId)?.id || data.weeks[0]?.id;
   const week = id ? await call('week', { week: id }) : null;
@@ -613,7 +618,7 @@ document.addEventListener('change', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.dataset.projectionCell) {
     const input = e.target;
-    const id = input.closest('[data-projection-row]').dataset.projectionRow;
+    const id = input.dataset.formId ?? input.closest('[data-projection-row]').dataset.projectionRow;
     const draft = drafts.get(s.week.id) ?? new Map();
     const f = wf(id);
     const change = draft.get(id) ?? { id, version: f.version, cells: {} };
@@ -625,9 +630,12 @@ document.addEventListener('input', (e) => {
     if (draft.size) drafts.set(s.week.id,draft);
     else drafts.delete(s.week.id);
     s.projectionChanges = Object.fromEntries([...draft].map(([id, entry]) => [id, entry.cells]));
-    const form = input.form;
-    updateProjection(form,s.week,s.projectionChanges);
-    form.querySelector('.draft-state').textContent = draft.size ? 'Cambios por guardar' : '';
+    for (const form of root.querySelectorAll('[data-form=projection]')) {
+      if (form.hasAttribute('data-daily-uf')) updateDailyUf(form, s.week, s.projectionChanges);
+      else updateProjection(form, s.week, s.projectionChanges);
+      form.querySelector('button[type=submit]').disabled = !draft.size;
+      form.querySelector('.draft-state').textContent = draft.size ? 'Cambios por guardar' : '';
+    }
   }
   if (e.target.id === 'search') {
     s.search = e.target.value.toLocaleLowerCase();

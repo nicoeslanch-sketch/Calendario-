@@ -61,6 +61,10 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
             data = (
               await db.query('select public.pdr_commercial($1,$2,$3) v', [p.p_unit, p.p_action, p.p_data])
             ).rows[0].v;
+          else if (url.pathname.endsWith('pdr_commercial_uf'))
+            data = (
+              await db.query('select public.pdr_commercial_uf($1,$2,$3) v', [p.p_unit, p.p_action, p.p_data])
+            ).rows[0].v;
           else if (url.pathname.endsWith('pdr_profiles')) data = [
             { id:'nicolas',name:'Nicolás Albornoz',locked:true },
             { id:'benjamin',name:'Benjamín Hernández',locked:true },
@@ -91,6 +95,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await db.exec(await readFile(
       new URL('../../supabase/migrations/20261130211538_commercial_projection.sql', import.meta.url), 'utf8',
     ));
+    await db.exec(await readFile(new URL('../../supabase/migrations/20261201123455_commercial_daily_uf.sql', import.meta.url), 'utf8'));
     await setup(page.context());
     await setup(mobile);
     await page.goto('/');
@@ -119,7 +124,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Objetivo UF').fill('10');
     await page.getByRole('dialog').getByRole('button', { name: 'Crear semana' }).click();
     await page.getByLabel('Coordinación de prueba · PORTEO Proyección', {exact:true}).fill('5');
-    await expect(page.locator('tfoot')).toContainText('5');
+    await expect(page.locator('.worksheet tfoot')).toContainText('5');
     await page.getByRole('button', { name: 'Guardar proyección' }).click();
     await expect(page.getByRole('status').filter({hasText:'Proyección guardada.'})).toBeVisible();
     await page.reload();
@@ -133,6 +138,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await participant.goto(link);
     await expect(participant.locator('main')).toContainText('Ejecutivo de prueba', { timeout: 10000 });
     await participant.locator('select[name=source]').selectOption('PV');
+    await participant.getByLabel('Fecha', { exact:true }).fill('2026-12-01');
     await participant.getByLabel('Entrevistas realizadas', { exact: true }).fill('2');
     await participant.getByLabel('UF vendidas').fill('9.50');
     await participant.screenshot({path:testInfo.outputPath('formulario-movil.png')});
@@ -156,12 +162,21 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Tarea', { exact: true }).fill('Revisar seguimiento');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await page.locator('nav button').filter({ hasText: 'Proyección' }).click();
+    const ufDay = page.getByLabel('Coordinación de prueba · UF 01/12/2026', {exact:true});
+    await expect(ufDay).toHaveAttribute('placeholder','9,5');
+    await page.getByLabel('Coordinación de prueba · UF 02/12/2026', {exact:true}).fill('1.25');
+    await expect(page.locator('[data-uf-dated-total]')).toHaveText('10,75');
+    await page.getByRole('button',{name:'Guardar UF por día'}).click();
+    await expect(page.getByRole('status').filter({hasText:'Proyección guardada.'})).toBeVisible();
+    await page.getByRole('heading',{name:'UF por día'}).scrollIntoViewIfNeeded();
+    await page.locator('.daily-uf-panel').screenshot({path:testInfo.outputPath('uf-por-dia.png')});
     await page.getByRole('button', { name: 'Revisar y cerrar' }).click();
     await page.getByRole('checkbox').check();
     await page.getByRole('button', { name: 'Cerrar y archivar' }).click();
     await expect(page.getByText('Cerrada', {exact:true})).toBeVisible();
     await page.locator('nav button').filter({ hasText: 'Historial' }).click();
     await expect(page.getByRole('heading',{name:'Historial y reportes'})).toBeVisible();
+    await expect(page.getByText('10,75',{exact:true})).toBeVisible();
     await page.getByRole('checkbox').check();
     for (const [label, ext] of [
       ['Descargar Excel', 'xlsx'],

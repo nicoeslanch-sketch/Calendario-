@@ -1,5 +1,6 @@
 import { GROUPS, metrics, labelWeek, fmt, totals, approved, ratio, projectionRow, projectionTotals } from './model.js';
 import { PDFDocument, StandardFonts, rgb } from '../vendor/pdf-lib-1.17.1.js';
+import { dailyUfSummary } from './uf-daily.js';
 
 function reportTables(weeks) {
   const tables = {
@@ -18,6 +19,7 @@ function reportTables(weeks) {
       ],
     ],
     Coordinadores: [['Unidad', 'Semana', 'Coordinador', 'Estado', ...Object.values(metrics).slice(0, -1)]],
+    'UF por día': [['Unidad', 'Semana', 'Fecha', 'Coordinador', 'UF real']],
     Gestiones: [
       [
         'Unidad',
@@ -79,6 +81,15 @@ function reportTables(weeks) {
       t.ufReal,
       pct == null ? null : pct / 100,
     ]);
+    const daily = dailyUfSummary(w);
+    for (const { day, coordinatorValues, total, accumulated } of daily.days) {
+      for (const [index, amount] of coordinatorValues.entries()) {
+        if (amount != null) tables['UF por día'].push([...prefix, day, w.forms[index].name, amount]);
+      }
+      if (total != null) tables['UF por día'].push([...prefix, day, 'Total del día', total]);
+      if (accumulated != null) tables['UF por día'].push([...prefix, day, 'Acumulado', accumulated]);
+    }
+    if (daily.undated != null) tables['UF por día'].push([...prefix, null, 'UF sin fecha', daily.undated]);
     for (const f of w.forms) {
       const ft = { ...totals(f.approved ?? []), ...projectionRow(f, w.catalog) };
       tables.Coordinadores.push([...prefix, f.name, f.state, ...Object.keys(metrics).slice(0,-1).map(k=>ft[k])]);

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { xlsxBytes, pdfBytes } from '../src/commercial/reports.js';
 import ExcelJS from 'exceljs';
 import { PDFDocument } from '../src/vendor/pdf-lib-1.17.1.js';
+import { dailyUfSummary } from '../src/commercial/uf-daily.js';
 
 let db;
 const owner = '11111111-1111-4111-8111-111111111111',
@@ -12,6 +13,9 @@ const coord = crypto.randomUUID(),
   exec = crypto.randomUUID();
 const rpc = async (unit, action, data = {}) =>
   (await db.query('select public.pdr_commercial($1,$2,$3::jsonb) as v', [unit, action, JSON.stringify(data)]))
+    .rows[0].v;
+const ufRpc = async (unit, action, data = {}) =>
+  (await db.query('select public.pdr_commercial_uf($1,$2,$3::jsonb) as v', [unit, action, JSON.stringify(data)]))
     .rows[0].v;
 const form = async (token, action = 'read', data = {}) =>
   (
@@ -41,6 +45,7 @@ beforeAll(async () => {
   await db.exec(
     `insert into commercial.invites values (sha256(convert_to('manager@example.invalid','UTF8')),'OLIMPO'); insert into commercial.access values ('${admin}','GLOBAL');`,
   );
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261201123455_commercial_daily_uf.sql', import.meta.url), 'utf8'));
 }, 30000);
 afterAll(async () => {
   await db?.close();
@@ -82,8 +87,8 @@ it('preserva unidad, versión, respuestas y fotografía de cierre durante todo e
   const info = await form(link.token);
   expect(info.roster).toHaveLength(1);
   expect(info.name).toMatch('prueba');
-  const row = { executive: exec, status: 'Gestión', source: 'PV', ufReal: '1.20', real: '1', p: '2' };
-  const rows = [row, { ...row, ufReal: '2.70', source: 'FYCE' }];
+  const row = { executive: exec, status: 'Gestión', source: 'PV', day:'2026-12-01', ufReal: '1.20', real: '1', p: '2' };
+  const rows = [row, { ...row, day:'', ufReal: '2.70', source: 'FYCE' }];
   await expect(
     form(link.token, 'submit', { version: 3, rows: [{ ...row, executive: crypto.randomUUID() }] }),
   ).rejects.toThrow('Ejecutivo');
@@ -97,6 +102,9 @@ it('preserva unidad, versión, respuestas y fotografía de cierre durante todo e
   const projection = {week, changes:[{id:f.id,version:6,cells:{'PORTEO:p':'4.25','ufPlan':'10','smad':'0.88'}}]};
   await act('projection',projection);
   await expect(act('projection',projection)).rejects.toThrow('Actualiza la semana');
+  await expect(ufRpc('MATRIX','save',{week,changes:[]})).rejects.toThrow('Sin acceso');
+  await expect(ufRpc('OLIMPO','save',{week,changes:[{id:f.id,version:7,cells:{'ufDay:2026-12-07':'5'}}]})).rejects.toThrow('dentro de la semana');
+  await ufRpc('OLIMPO','save',{week,changes:[{id:f.id,version:7,cells:{'ufDay:2026-12-01':'0','ufDay:2026-12-02':'8.05'}}]});
   await act('minute', { week, day: '2026-12-01', title: 'Seguimiento', agreements: 'Revisar acuerdos' });
   w = await act('week', { week });
   await act('task', {
@@ -118,9 +126,15 @@ it('preserva unidad, versión, respuestas y fotografía de cierre durante todo e
     effective: '2026-12-08',
   });
   const [{ snapshot }] = await act('history', { week });
-  expect(await act('report_index')).toEqual([{ id:week,interviews:2,ufReal:3.9,closeDate:'2026-12-06' }]);
-  expect(snapshot.forms[0].projection).toEqual({'PORTEO:p':4.25,ufPlan:10,smad:0.88});
+  expect(await ufRpc('OLIMPO','report_index')).toEqual([{ id:week,interviews:2,ufReal:10.75,closeDate:'2026-12-06' }]);
+  expect(snapshot.forms[0].projection).toEqual({'PORTEO:p':4.25,ufPlan:10,smad:0.88,'ufDay:2026-12-01':0,'ufDay:2026-12-02':8.05});
+  const daily = dailyUfSummary(snapshot);
+  expect(daily.days.map(({total})=>total)).toEqual([null,0,8.05,null,null,null,null]);
+  expect(daily.days.map(({accumulated})=>accumulated)).toEqual([null,0,8.05,8.05,8.05,8.05,8.05]);
+  expect(daily.undated).toBe(2.7);
+  expect(dailyUfSummary(snapshot,{[f.id]:{'ufDay:2026-12-01':''}}).datedTotal).toBe(9.25);
   await expect(act('projection',projection)).rejects.toThrow('cerrada');
+  await expect(ufRpc('OLIMPO','save',projection)).rejects.toThrow('cerrada');
   expect(snapshot.forms[0].roster[0].name).toBe('Ejecutivo de prueba');
   expect(snapshot.tasks).toHaveLength(1);
   await expect(act('reopen', { week, reason: 'Revisión' })).rejects.toThrow('autorización');
@@ -137,7 +151,8 @@ it('preserva unidad, versión, respuestas y fotografía de cierre durante todo e
   const bytes = await xlsxBytes([snapshot,secondSnapshot]);
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(bytes);
-  expect(wb.getWorksheet('Resumen').getCell('I2').value).toBe(3.9);
+  expect(wb.getWorksheet('Resumen').getCell('I2').value).toBe(10.75);
+  expect(wb.getWorksheet('UF por día').getCell('E5').value).toBe(8.05);
   expect(wb.getWorksheet('Gestiones').rowCount).toBe(3);
   expect(wb.getWorksheet('Resumen').rowCount).toBe(3);
   expect(wb.getWorksheet('2026-11-30').getCell('T4').value).toBe(3.9);

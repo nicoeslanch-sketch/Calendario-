@@ -1,3 +1,5 @@
+import { dailyUfForForm, sumUf as sumCells } from './uf-daily.js';
+
 const UNITS = { PIONEROS: 'Rodolfo Bravo', MATRIX: 'Mauricio Segura', OLIMPO: 'Manuel Olmedo' };
 const GROUPS = ['PORTEO', 'REFERIDO', 'REMOTO', 'BASE MARC', 'TURNO', 'MALL', 'FYCE'];
 const metrics = {
@@ -33,10 +35,6 @@ function totals(rows) {
   return sum;
 }
 const approved = (w) => w.forms.flatMap((f) => f.approved ?? []);
-const sumCells = (values) => {
-  const numbers = values.filter((value) => value != null && value !== '');
-  return numbers.length ? numbers.reduce((sum, value) => sum + Math.round(Number(value) * 100), 0) / 100 : null;
-};
 function projectionRow(form, catalog, changes = {}) {
   const manual = { ...form.projection, ...changes };
   const rows = form.approved ?? [];
@@ -52,9 +50,9 @@ function projectionRow(form, catalog, changes = {}) {
   for (const kind of ['p', 'r']) {
     cells[kind] = sumCells([...GROUPS.map((group) => cells[`${group}:${kind}`]), ungrouped[kind]]);
   }
-  for (const key of ['ufPlan', 'ufReal', 'smad']) {
-    cells[key] = manual[key] === '' ? derived[key] : manual[key] ?? derived[key];
-  }
+  cells.ufPlan = manual.ufPlan === '' ? derived.ufPlan : manual.ufPlan ?? derived.ufPlan;
+  cells.ufReal = manual.ufReal != null && manual.ufReal !== '' ? manual.ufReal : dailyUfForForm(form, changes).total;
+  cells.smad = manual.smad === '' ? null : manual.smad ?? null;
   return cells;
 }
 function projectionTotals(week, changes = {}) {

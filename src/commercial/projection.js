@@ -15,8 +15,9 @@ import { GROUPS, esc, fmt, projectionRow, projectionTotals, ratio, action, cards
      const id = row.dataset.projectionRow;
      const values = id ? projectionRow(week.forms.find(f => f.id === id),week.catalog,changes[id]) : projectionTotals(week,changes);
      for (const cell of row.querySelectorAll('[data-projection-total]')) cell.textContent=fmt(values[cell.dataset.projectionTotal]);
+     const uf = row.querySelector('[data-projection-cell=ufReal]');
+     if (uf && !uf.value) uf.placeholder = values.ufReal ?? '—';
    }
-   form.querySelector('button[type=submit]').disabled=!Object.keys(changes).length;
  }
  function projectionMatrix(week, changes) {
    const columns=[...groupColumns,...endColumns];

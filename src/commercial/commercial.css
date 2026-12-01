@@ -11,6 +11,22 @@
 .roster-group summary small{margin:0}
 .roster-group .actions,.roster-group .scroll{margin:0 10px 10px}
 
+.commercial .daily-uf-panel{margin-top:18px;padding:0;overflow:hidden}
+.daily-uf-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px}
+.commercial .daily-uf-scroll{max-width:100%;border-inline:0;border-radius:0}
+.commercial .daily-uf-table th,.commercial .daily-uf-table td{font-variant-numeric:tabular-nums;text-align:right}
+.commercial .daily-uf-table th:first-child{min-width:137px;text-align:left;z-index:1;white-space:nowrap}
+.daily-uf-table th:first-child span{text-transform:capitalize}
+.daily-uf-table th:first-child small{display:block;font-weight:400;color:#536573}
+.daily-uf-table td[data-uf-total],.daily-uf-table td[data-uf-accumulated]{white-space:nowrap;font-weight:650}
+.daily-uf-table td[data-uf-accumulated],.commercial .daily-uf-table tfoot th,.daily-uf-table tfoot td{background:#e1f2e6;font-weight:700}
+.commercial .daily-uf-table .current-uf-day th{background:#e9f5ed}
+.daily-uf-table .daily-uf-cell{padding:4px 8px}
+.commercial .daily-uf-cell input{min-width:76px;width:100%;text-align:right;padding:5px 6px;border-color:transparent;appearance:textfield}
+.daily-uf-cell input::-webkit-inner-spin-button{appearance:none}
+.commercial .daily-uf-cell input:is(:hover,:focus-visible){background:#f3faf5;border-color:#7aa48b}
+.daily-uf-note{margin:9px 16px;font-size:.86rem;color:#4c6075}
+
 .layout aside .brand,.commercial .loginLogo{display:flex;align-items:center;gap:6px;text-decoration:none;color:#07543b;width:auto;height:auto}
 .layout aside .brand img,.commercial .loginLogo img{width:37px;height:32px;object-fit:contain}
 .layout aside .brand strong,.commercial .loginLogo strong{font:700 1rem/1.05 Georgia,serif}

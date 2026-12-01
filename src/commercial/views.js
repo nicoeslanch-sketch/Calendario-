@@ -19,6 +19,7 @@ import {
   cards,
 } from './model.js';
 import { projectionMatrix } from './projection.js';
+import { dailyUfView } from './uf-daily-view.js';
 
 const tabs = [
   'Calendario',
@@ -46,7 +47,8 @@ function shell(s, content) {
     <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small><button data-action="logout">Cerrar sesión</button></div></aside>
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
-      ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}</section>
+      ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}
+      ${s.tab === 2 && s.week ? '<a class="button" href="#daily-uf-title">Ir a UF por día</a>' : ''}</section>
     ${s.data.admin || (s.tab >= 2 && s.tab <= 4) ? `<div class="toolbar week-controls">
       ${s.tab >= 2 && s.tab <= 4 ? `<label>Semana comercial <select id="week" ${s.data.weeks.length ? '' : 'disabled'}>
       ${s.data.weeks.length ? options(s.data.weeks.map(w => [w.id, labelWeek(w)]),s.week?.id) : '<option>Sin semanas registradas</option>'}
@@ -181,6 +183,7 @@ function projection(s) {
     (w.catalog.some((c) => !c.grouping)
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'
       : '') +
+    dailyUfView(w, s.projectionChanges) +
     title(
       'Formularios por coordinador',
       w.closed ? '' : action('batch-links', 'Generar enlaces individuales'),
