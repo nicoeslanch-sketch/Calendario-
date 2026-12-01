@@ -69,9 +69,14 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
             data = (
               await db.query('select public.pdr_commercial_goals($1,$2,$3) v', [p.p_unit, p.p_action, p.p_data])
             ).rows[0].v;
-          else if (url.pathname.endsWith('pdr_commercial_demo_roster')) data = [
-            'Coordinación uno', 'Coordinación dos', 'Coordinación tres', 'Coordinación cuatro',
-          ];
+          else if (url.pathname.endsWith('pdr_commercial_public'))
+            data = (
+              await db.query('select public.pdr_commercial_public($1,$2,$3,$4) v', [p.p_unit,p.p_action,p.p_token,p.p_data])
+            ).rows[0].v;
+          else if (url.pathname.endsWith('pdr_commercial_public_form'))
+            data = (
+              await db.query('select public.pdr_commercial_public_form($1,$2,$3) v', [p.p_token,p.p_action,p.p_data])
+            ).rows[0].v;
           else if (url.pathname.endsWith('pdr_profiles')) data = [
             { id:'nicolas',name:'Nicolás Albornoz',locked:true },
             { id:'benjamin',name:'Benjamín Hernández',locked:true },
@@ -104,6 +109,14 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     ));
     await db.exec(await readFile(new URL('../../supabase/migrations/20261201123455_commercial_daily_uf.sql', import.meta.url), 'utf8'));
     await db.exec(await readFile(new URL('../../supabase/migrations/20261201131201_commercial_monthly_goals.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../../supabase/migrations/20261201200356_commercial_public_workspace.sql', import.meta.url), 'utf8'));
+    await db.exec(`with coordinators as (
+      insert into commercial.public_roster
+      select 'OLIMPO', gen_random_uuid(), 'Coordinación ' || label, null, date '2026-11-30'
+      from unnest(array['uno','dos','tres','cuatro']) label returning id,name
+    )
+    insert into commercial.public_roster select 'OLIMPO', gen_random_uuid(), 'Ejecutivo de ' || name, id, date '2026-11-30'
+    from coordinators;`);
     await setup(page.context());
     await setup(mobile);
     await page.goto('/');
@@ -111,7 +124,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(page.locator('.portal-card')).toHaveCount(7);
     await page.screenshot({path:testInfo.outputPath('portada.png')});
     await page.getByRole('link', {name:'Manuel Olmedo OLIMPO'}).click();
-    await expect(page.getByText(/Demostración pública/)).toBeVisible();
+    await expect(page.getByRole('button',{name:'Enlace de trabajo'})).toBeVisible();
     await page.getByRole('button', {name:'Mi dotación'}).click();
     await expect(page.getByText('Coordinación cuatro', {exact:true})).toBeVisible();
     const desktop = page.viewportSize();
@@ -121,30 +134,54 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(page.getByRole('heading',{name:'Proyección semanal'})).toBeVisible();
     await expect(mobileNavigation).toHaveValue('2');
     await page.setViewportSize(desktop);
+    await expect(page.getByText('Selecciona «Crear semana» para comenzar.')).toBeVisible();
+    await page.getByRole('button',{name:'Crear semana'}).click();
+    await page.getByLabel('Inicio',{exact:true}).fill('2026-11-30');
+    await page.getByLabel('Término',{exact:true}).fill('2026-12-06');
+    await page.getByLabel('Período comercial').fill('Diciembre');
+    await page.getByRole('dialog').getByRole('button',{name:'Crear semana'}).click();
     await expect(page.getByRole('rowheader', { name:'Coordinación cuatro',exact:true }).first()).toBeVisible();
     await page.getByRole('button', {name:'UF por día',exact:true}).click();
     await expect(page.getByRole('heading', {name:'UF por día'})).toBeVisible();
-    await expect(page.locator('[data-uf-dated-total]')).toHaveText('323,5');
-    const demoCell = page.locator('[data-uf-day] input').first();
-    await demoCell.fill('25.5');
+    await expect(page.locator('[data-uf-dated-total]')).toHaveText('—');
+    const publicCell = page.locator('[data-uf-day] input').first();
+    await expect(publicCell).toHaveValue('');
+    await publicCell.fill('25.5');
     await page.getByRole('button',{name:'Guardar UF por día'}).click();
-    await expect(page.locator('[data-uf-dated-total]')).toHaveText('324,5');
+    await expect(page.locator('[data-uf-dated-total]')).toHaveText('25,5');
+    await page.getByRole('button',{name:'Enlace de trabajo'}).click();
+    const workLink = await page.getByLabel('Enlace de edición').inputValue();
+    await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+    const peer = await mobile.newPage();
+    await peer.goto(workLink);
+    await peer.getByLabel('Sección comercial').selectOption({label:'Proyección semanal'});
+    await peer.getByRole('button',{name:'UF por día',exact:true}).click();
+    await expect(peer.locator('[data-uf-dated-total]')).toHaveText('25,5');
+    await peer.close();
     await page.getByRole('button',{name:'Formularios',exact:true}).click();
     await page.getByRole('button',{name:'Enviar formularios', exact:true}).click();
     await page.getByRole('checkbox',{name:/Coordinación dos/}).check();
     await page.getByRole('button',{name:'Preparar enlaces'}).click();
-    const [demoForm] = await Promise.all([
-      page.context().waitForEvent('page'),
-      page.getByRole('link',{name:'Abrir formulario'}).click(),
-    ]);
-    await expect(demoForm.getByText('Enlace individual',{exact:true})).toBeVisible();
-    await expect(demoForm.getByText('Coordinación dos',{exact:true})).toBeVisible();
-    await demoForm.close();
+    const publicFormLink = await page.getByLabel('Enlace individual').inputValue();
+    const publicForm = await mobile.newPage();
+    await publicForm.goto(publicFormLink);
+    await expect(publicForm.locator('details.executive > summary')).toContainText('Ejecutivo de Coordinación dos');
+    await publicForm.locator('select[name=source]').selectOption('PV');
+    await publicForm.getByLabel('Fecha',{exact:true}).fill('2026-12-01');
+    await publicForm.getByLabel('Entrevistas realizadas',{exact:true}).fill('1');
+    await publicForm.getByLabel('UF vendidas').fill('5');
+    await publicForm.getByRole('button',{name:'Enviar al jefe'}).click();
+    await expect(publicForm.getByText(/Tu información quedó guardada/)).toBeVisible();
+    await publicForm.reload();
+    await expect(publicForm.getByText(/Tu información quedó guardada/)).toBeVisible();
+    await publicForm.close();
     await page.getByRole('button',{name:'Cerrar',exact:true}).click();
-    await page.getByRole('button',{name:'Mi dotación'}).click();
-    await expect(page.getByText(/Ejecutivos ficticios/)).toBeVisible();
-    await page.getByRole('link',{name:'Ver dotación real'}).click();
-    await expect(page).toHaveURL(/[?&]seccion=dotacion/);
+    await page.locator('nav button').filter({hasText:'Entrevistas'}).click();
+    const received = page.getByRole('row').filter({hasText:'Coordinación dos'});
+    await expect(received).toContainText('Recibido');
+    await received.getByRole('button',{name:'Revisar respuesta'}).click();
+    await expect(page.getByRole('dialog')).toContainText('Ejecutivo de Coordinación dos');
+    await page.goto('/?unidad=OLIMPO&seccion=dotacion');
     await page.getByLabel('Correo de trabajo').fill(identity.email);
     await page.getByText('Ya tengo contraseña',{exact:true}).click();
     await page.getByLabel('Contraseña', { exact: true }).fill('solo-prueba-local');

@@ -36,7 +36,7 @@ const token = params.has('formulario') ? location.hash.slice(1) : '';
 const unit = params.get('unidad') || sessionStorage.getItem('pdr-selected-unit');
 const s = {
   unit: Object.hasOwn(UNITS, unit) ? unit : 'OLIMPO',
-  demo: params.get('demo') === '1',
+  publicAccess: params.get('publico') === '1' || params.get('demo') === '1',
   data: null,
   week: null,
   day: today(),
@@ -56,7 +56,7 @@ const s = {
 const drafts = new Map();
 const sharedForms = new Map();
 const client =
-  !s.demo && configUrl && key
+  !s.publicAccess && configUrl && key
     ? createClient(configUrl, key, {
         auth: {
           persistSession: !params.has('formulario'),
@@ -67,21 +67,18 @@ const client =
         },
       })
     : null;
-let demoWorkspace;
-async function loadDemoCoordinatorNames() {
-  if (!configUrl || !key) throw Error('La dotación pública no está configurada.');
-  const response = await fetch(new URL('/rest/v1/rpc/pdr_commercial_demo_roster', configUrl), {
+let publicWorkspace;
+async function publicRpc(name, args) {
+  if (!configUrl || !key) throw Error('El espacio comercial público no está configurado.');
+  const response = await fetch(new URL('/rest/v1/rpc/' + name, configUrl), {
     method: 'POST',
     headers: { apikey: key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ p_unit: s.unit }),
-    signal: AbortSignal.timeout(12000),
+    body: JSON.stringify(args),
+    signal: AbortSignal.timeout(20000),
   });
-  if (!response.ok) throw Error('No se pudo cargar la dotación de la demo.');
-  const names = await response.json();
-  if (!Array.isArray(names) || names.length < 2 || names.some(name => typeof name !== 'string' || !name.trim())) {
-    throw Error('La dotación de esta unidad aún no está disponible en la demo.');
-  }
-  return names;
+  const data = await response.json();
+  if (!response.ok) throw Error(data.message ?? 'No se pudo conectar con el espacio comercial.');
+  return data;
 }
 const brand = '<div class="loginLogo"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></div>';
 const modal = document.createElement('dialog');
@@ -115,17 +112,17 @@ async function rpc(name, args) {
   if (error) throw new Error(error.message);
   return data;
 }
-const call = (action, data = {}) => demoWorkspace
-  ? Promise.resolve(demoWorkspace.request(action, data))
+const call = (action, data = {}) => publicWorkspace
+  ? publicWorkspace.request(action, data)
   : rpc('pdr_commercial', { p_unit: s.unit, p_action: action, p_data: data });
-const callUf = (action, data = {}) => demoWorkspace
-  ? Promise.resolve(demoWorkspace.request(action, data))
+const callUf = (action, data = {}) => publicWorkspace
+  ? publicWorkspace.request(action, data)
   : rpc('pdr_commercial_uf', { p_unit: s.unit, p_action: action, p_data: data });
-const callGoals = (action, data = {}) => demoWorkspace
-  ? Promise.resolve(demoWorkspace.request(action === 'load' ? 'monthly_goals' : 'save_goal', data))
+const callGoals = (action, data = {}) => publicWorkspace
+  ? publicWorkspace.request(action === 'load' ? 'monthly_goals' : 'save_goal', data)
   : rpc('pdr_commercial_goals', { p_unit: s.unit, p_action: action, p_data: data });
 const capture = (action, data = {}) =>
-  demoWorkspace ? Promise.resolve(demoWorkspace.capture(action, data))
+  s.publicAccess ? publicRpc('pdr_commercial_public_form', { p_token: token, p_action: action, p_data: data })
     : rpc('pdr_commercial_form', { p_token: token, p_action: action, p_data: data });
 const render = () => {
   s.projectionChanges = Object.fromEntries(
@@ -165,6 +162,7 @@ async function saveProjection() {
   }
 }
 async function refresh(weekId = s.week?.id) {
+  if (publicWorkspace) await publicWorkspace.sync();
   const [data, reports, goals] = await Promise.all([
     call('load'),
     s.tab === 5 ? callUf('report_index') : null,
@@ -186,7 +184,7 @@ function login() {
    <button class="primary" name="method" value="email">Recibir enlace por correo</button>
    <details><summary>Ya tengo contraseña</summary>${field('password', 'Contraseña', 'password', '', 'autocomplete="current-password"')}
    <button name="method" value="password">Entrar</button></details></form>
-   <div class="actions"><a href="/?unidad=${esc(s.unit)}&amp;demo=1${section}">Recorrer la demo</a><a href="/?inicio">Volver a los perfiles</a></div></main>`;
+   <div class="actions"><a href="/?unidad=${esc(s.unit)}&amp;publico=1${section}">Abrir espacio público</a><a href="/?inicio">Volver a los perfiles</a></div></main>`;
 }
 function coords(list = s.data.roster) {
   return list.filter((m) => !m.parent && m.status !== 'Inactivo').map((m) => [m.id, m.name]);
@@ -227,14 +225,7 @@ function changeMonth(delta) {
 }
 async function shareUrl(form) {
   const url = new URL('/?formulario', location.origin);
-  if (s.demo) {
-    const coordinator = demoWorkspace.coordinatorIndex(form.coordinator);
-    if (coordinator < 0) throw Error('Elige un coordinador de la dotación.');
-    for (const [key, value] of Object.entries({
-      demo: '1', unidad: s.unit, coordinador: coordinator, inicio: s.week.start_date, termino: s.week.end_date,
-    })) url.searchParams.set(key, value);
-    return url.href;
-  }
+  if (s.publicAccess) url.searchParams.set('publico', '1');
   const current = sharedForms.get(form.id);
   if (current && Date.parse(form.expires) > Date.now() && current.expires === form.expires) {
     url.hash = current.token;
@@ -260,6 +251,11 @@ function shareControls(form, url) {
 async function handle(a, id) {
   const w = s.week;
   switch (a) {
+    case 'workspace-link':
+      pop('Enlace de trabajo', `<p>Guarda este enlace para abrir tu espacio de edición en otro dispositivo. Compártelo solo con quien deba editarlo.</p>
+        <label>Enlace de edición<input readonly data-share="workspace" value="${esc(publicWorkspace.workLink())}"></label>
+        <div class="actions">${action('copy', 'Copiar enlace', 'workspace', true)}</div>`);
+      break;
     case 'logout':
       await client.auth.signOut();
       location.assign('/');
@@ -646,7 +642,6 @@ async function handle(a, id) {
 async function startCapture() {
   const data = await capture('read');
   root.innerHTML = `<main class="mobileForm">${brand}<div class="sectionhead"><h1>Registro de entrevistas</h1><span class="tag">Enlace individual</span></div>
-    ${s.demo ? '<p class="hint">Demostración pública. Las respuestas de prueba se conservan en esta página hasta recargar.</p>' : ''}
     <div class="capture-context"><span>Equipo <strong>${esc(data.unit)}</strong></span><span>Coordinador <strong>${esc(data.name)}</strong></span><span>Semana <strong>${labelWeek(data)}</strong></span></div>
     <p>${data.roster.length} ejecutivos · ${esc(data.state)}</p>${data.reason ? `<p class="hint">${esc(data.reason)}</p>` : ''}<div id="entries"></div></main>`;
   if (['Recibido', 'Aprobado'].includes(data.state)) {
@@ -928,24 +923,23 @@ document.addEventListener('submit', (e) => {
 async function start() {
   document.body.classList.add('commercial');
   document.title = 'Workspace Comercial · Parque del Recuerdo';
-  if (s.demo) {
-    root.innerHTML = `<main class="access">${brand}<p role="status">Cargando la dotación de ${esc(s.unit)}…</p></main>`;
-    try {
-      const [{ createDemo }, names] = await Promise.all([import('./demo.js'), loadDemoCoordinatorNames()]);
-      demoWorkspace = createDemo(s.unit, names, params.has('formulario') ? params : null);
-      if (params.has('formulario')) await startCapture();
-      else await refresh();
-    } catch (error) {
-      root.innerHTML = `<main class="access">${brand}<h1>Demo no disponible</h1><p role="alert">${esc(error.message)}</p>
-        <a href="${esc(location.pathname + location.search)}">Reintentar</a><a href="/?inicio">Volver a los perfiles</a></main>`;
-    }
-    return;
-  }
   if (params.has('formulario')) {
     try {
       await startCapture();
     } catch (e) {
       root.innerHTML = `<main class="access">${brand}<h1>Formulario no disponible</h1><p>${esc(e.message)}</p></main>`;
+    }
+    return;
+  }
+  if (s.publicAccess) {
+    root.innerHTML = `<main class="access">${brand}<p role="status">Cargando el espacio de ${esc(s.unit)}…</p></main>`;
+    try {
+      const { openPublicWorkspace } = await import('./public-workspace.js');
+      publicWorkspace = await openPublicWorkspace(s.unit, publicRpc);
+      await refresh();
+    } catch (error) {
+      root.innerHTML = `<main class="access">${brand}<h1>Espacio comercial no disponible</h1><p role="alert">${esc(error.message)}</p>
+        <a href="${esc(location.pathname + location.search)}">Reintentar</a><a href="/?inicio">Volver a los perfiles</a></main>`;
     }
     return;
   }

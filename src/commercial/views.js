@@ -52,10 +52,9 @@ function shell(s, content) {
   return `<div class="layout"><aside><a href="/?inicio" class="brand"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></a><div class="sideTitle">Workspace Comercial</div>
     <nav aria-label="Secciones comerciales">${tabs.map((t, i) => `<button data-tab="${i}" aria-current="${s.tab === i ? 'page' : 'false'}"><span class="nav-icon nav-${navIcons[i]}" aria-hidden="true"></span>${t}</button>`).join('')}</nav>
     <label class="mobile-sections">Sección comercial<select id="commercial-section">${options(tabs.map((t,i) => [String(i),t]),String(s.tab))}</select></label>
-    <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.demo ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
+    <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.publicAccess ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
-    ${s.demo ? `<div class="demo-banner"><span>Demostración pública · ${s.tab === 1 ? 'Ejecutivos ficticios' : 'Metas, UF y gestiones simuladas'}</span>
-      <a class="button" href="/?unidad=${esc(s.unit)}${s.tab === 1 ? '&amp;seccion=dotacion' : ''}">${s.tab === 1 ? 'Ver dotación real' : 'Ingresar con mi cuenta'}</a></div>` : ''}
+    ${s.publicAccess ? `<div class="public-banner"><span>Tus cambios se guardan en tu espacio de trabajo.</span>${action('workspace-link', 'Enlace de trabajo')}</div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
       ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}
       ${s.tab === 3 && s.week?.forms.length && !s.week.closed ? action('batch-links', 'Enviar formularios', '', true) : ''}</section>
@@ -156,7 +155,7 @@ function roster(s) {
       'Integrantes',
       action('member', 'Agregar integrante', '', true) +
         actionMenu('Más acciones', action('links', 'Formularios semanales') +
-          (s.demo ? '' : action('import', 'Importar dotación'))),
+          (s.publicAccess ? '' : action('import', 'Importar dotación'))),
     ) +
     `<div class="toolbar roster-controls"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label>
       <label><input id="roster-inactive" type="checkbox" ${s.showInactive ? 'checked' : ''}> Mostrar inactivos</label></div>` +
@@ -195,7 +194,7 @@ function projection(s) {
     w.closed
       ? ''
       : action('link', 'Enviar formulario', f.id, true) + actionMenu('Más acciones',
-        action('manual', 'Editar detalle', f.id) + (!s.demo && f.expires ? action('revoke', 'Revocar enlace', f.id) : ''));
+        action('manual', 'Editar detalle', f.id) + (f.expires ? action('revoke', 'Revocar enlace', f.id) : ''));
   const worksheet = w ? projectionMatrix(w, s.projectionChanges) +
     (w.catalog.some((c) => !c.grouping)
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'
