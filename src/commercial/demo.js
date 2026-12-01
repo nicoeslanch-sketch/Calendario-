@@ -1,7 +1,7 @@
 import { GROUPS, approved, monday, offsetDay, projectionTotals, today, totals } from './model.js';
 import { dailyUfForForm, sumUf } from './uf-daily.js';
 
-function createDemo(unit, coordinatorNames) {
+function createDemo(unit, coordinatorNames, captureParams = null) {
   const start = monday(today());
   const end = offsetDay(start, 6);
   const roster = coordinatorNames.flatMap((name, index) => {
@@ -162,7 +162,17 @@ function createDemo(unit, coordinatorNames) {
         throw Error('Acción disponible con el acceso de trabajo.');
     }
   }
-  const sample = { ...current.forms[0], reported: [], version: 0, state: 'Enlace generado' };
+  const selected = captureParams?.get('coordinador');
+  const index = selected == null ? 0 : Number(selected);
+  const sample = { ...current.forms[index], reported: [], version: 0, state: 'Enlace generado' };
+  const sampleStart = captureParams?.get('inicio') ?? start;
+  const sampleEnd = captureParams?.get('termino') ?? end;
+  const days = [sampleStart, sampleEnd];
+  if (captureParams && (!Number.isInteger(index) || !sample.roster ||
+    !days.every(day => /^\d{4}-\d{2}-\d{2}$/.test(day) && Number.isFinite(Date.parse(day)) && offsetDay(day, 0) === day) ||
+    sampleEnd < sampleStart || sampleEnd > offsetDay(sampleStart, 90))) {
+    throw Error('El enlace del formulario no es válido.');
+  }
   function capture(action, data) {
     if (action !== 'read') {
       sample.reported = data.rows;
@@ -170,7 +180,7 @@ function createDemo(unit, coordinatorNames) {
       sample.state = action === 'submit' ? 'Recibido' : 'En edición';
     }
     return {
-      name: sample.name, unit, start_date: start, end_date: end, catalog,
+      name: sample.name, unit, start_date: sampleStart, end_date: sampleEnd, catalog,
       roster: sample.roster, rows: sample.reported, version: sample.version, state: sample.state,
     };
   }
@@ -178,6 +188,7 @@ function createDemo(unit, coordinatorNames) {
   return {
     request: (action, data) => structuredClone(request(action, data)),
     capture: (action, data) => structuredClone(capture(action, data)),
+    coordinatorIndex: (id) => coordinatorNames.findIndex((_, index) => id === 'coord-' + (index + 1)),
   };
 }
 

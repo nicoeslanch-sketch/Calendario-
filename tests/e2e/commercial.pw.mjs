@@ -111,7 +111,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(page.locator('.portal-card')).toHaveCount(7);
     await page.screenshot({path:testInfo.outputPath('portada.png')});
     await page.getByRole('link', {name:'Manuel Olmedo OLIMPO'}).click();
-    await expect(page.getByText('Modo demostración', {exact:true})).toBeVisible();
+    await expect(page.getByText(/Demostración pública/)).toBeVisible();
     await page.getByRole('button', {name:'Mi dotación'}).click();
     await expect(page.getByText('Coordinación cuatro', {exact:true})).toBeVisible();
     await page.getByRole('button', {name:'Proyección semanal'}).click();
@@ -122,15 +122,20 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await demoCell.fill('25.5');
     await page.getByRole('button',{name:'Guardar UF por día'}).click();
     await expect(page.locator('[data-uf-dated-total]')).toHaveText('324,5');
+    await page.getByRole('button',{name:'Enviar formularios', exact:true}).click();
+    await page.getByRole('checkbox',{name:/Coordinación dos/}).check();
+    await page.getByRole('button',{name:'Preparar enlaces'}).click();
     const [demoForm] = await Promise.all([
       page.context().waitForEvent('page'),
-      page.getByRole('link',{name:'Probar formulario'}).click(),
+      page.getByRole('link',{name:'Abrir formulario'}).click(),
     ]);
-    await expect(demoForm.getByText('Formulario de ejemplo')).toBeVisible();
-    await expect(demoForm.getByText('Coordinación uno',{exact:true})).toBeVisible();
+    await expect(demoForm.getByText('Enlace individual',{exact:true})).toBeVisible();
+    await expect(demoForm.getByText('Coordinación dos',{exact:true})).toBeVisible();
     await demoForm.close();
+    await page.getByRole('button',{name:'Cerrar',exact:true}).click();
     await page.getByRole('link',{name:'Ingresar con mi cuenta'}).click();
     await page.getByLabel('Correo de trabajo').fill(identity.email);
+    await page.getByText('Ya tengo contraseña',{exact:true}).click();
     await page.getByLabel('Contraseña', { exact: true }).fill('solo-prueba-local');
     await page.getByRole('button', { name: 'Entrar', exact: true }).click();
     await page.getByRole('button', { name: 'Mi dotación' }).click();
@@ -163,8 +168,15 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(page.getByLabel('Coordinación de prueba · PORTEO Proyección', {exact:true})).toHaveValue('5');
     await page.screenshot({path:testInfo.outputPath('proyeccion.png')});
     await page.locator('summary').filter({ hasText: 'Coordinación de prueba' }).click();
-    await page.getByRole('button', { name: 'Generar enlace', exact: true }).click();
-    const link = await page.locator('#shareUrl').inputValue();
+    await page.getByRole('button', { name: 'Enviar formulario', exact: true }).click();
+    const dialog = page.getByRole('dialog');
+    const link = await dialog.getByLabel('Enlace individual').inputValue();
+    await expect(dialog.getByRole('link',{name:'Enviar por WhatsApp'})).toHaveAttribute('href', /\/\?text=/);
+    await expect(dialog.getByRole('link',{name:'Enviar por correo'})).toHaveAttribute('href', /^mailto:/);
+    await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+    await page.locator('summary').filter({hasText:'Coordinación de prueba'}).click();
+    await page.getByRole('button', { name: 'Enviar formulario', exact: true }).click();
+    await expect(dialog.getByLabel('Enlace individual')).toHaveValue(link);
     const participant = await mobile.newPage();
     await participant.goto(link);
     await expect(participant.locator('main')).toContainText('Ejecutivo de prueba', { timeout: 10000 });
