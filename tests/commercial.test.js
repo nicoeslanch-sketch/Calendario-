@@ -17,6 +17,9 @@ const rpc = async (unit, action, data = {}) =>
 const ufRpc = async (unit, action, data = {}) =>
   (await db.query('select public.pdr_commercial_uf($1,$2,$3::jsonb) as v', [unit, action, JSON.stringify(data)]))
     .rows[0].v;
+const goalRpc = async (unit, action, data = {}) =>
+  (await db.query('select public.pdr_commercial_goals($1,$2,$3::jsonb) as v', [unit, action, JSON.stringify(data)]))
+    .rows[0].v;
 const form = async (token, action = 'read', data = {}) =>
   (
     await db.query('select public.pdr_commercial_form($1,$2,$3::jsonb) as v', [
@@ -46,6 +49,7 @@ beforeAll(async () => {
     `insert into commercial.invites values (sha256(convert_to('manager@example.invalid','UTF8')),'OLIMPO'); insert into commercial.access values ('${admin}','GLOBAL');`,
   );
   await db.exec(readFileSync(new URL('../supabase/migrations/20261201123455_commercial_daily_uf.sql', import.meta.url), 'utf8'));
+  await db.exec(readFileSync(new URL('../supabase/migrations/20261201131201_commercial_monthly_goals.sql', import.meta.url), 'utf8'));
 }, 30000);
 afterAll(async () => {
   await db?.close();
@@ -132,6 +136,17 @@ it('preserva unidad, versión, respuestas y fotografía de cierre durante todo e
   expect(daily.days.map(({total})=>total)).toEqual([null,0,8.05,null,null,null,null]);
   expect(daily.days.map(({accumulated})=>accumulated)).toEqual([null,0,8.05,8.05,8.05,8.05,8.05]);
   expect(daily.undated).toBe(2.7);
+  const goal = {month:'2026-12',coordinator:coord,version:0,target:'20.50'};
+  await expect(goalRpc('MATRIX','save',goal)).rejects.toThrow('Sin acceso');
+  await expect(goalRpc('OLIMPO','save',{...goal,coordinator:exec})).rejects.toThrow('Coordinador no disponible');
+  await goalRpc('OLIMPO','save',goal);
+  await expect(goalRpc('OLIMPO','save',goal)).rejects.toThrow('La meta cambió');
+  expect(await goalRpc('OLIMPO','load',{month:goal.month})).toEqual([
+    {id:coord,name:'Coordinación de prueba',actual:8.05,target:20.5,version:1},
+  ]);
+  expect(await goalRpc('OLIMPO','load',{month:'2026-11'})).toEqual([
+    {id:coord,name:'Coordinación de prueba',actual:0,target:null,version:0},
+  ]);
   expect(dailyUfSummary(snapshot,{[f.id]:{'ufDay:2026-12-01':''}}).datedTotal).toBe(9.25);
   await expect(act('projection',projection)).rejects.toThrow('cerrada');
   await expect(ufRpc('OLIMPO','save',projection)).rejects.toThrow('cerrada');

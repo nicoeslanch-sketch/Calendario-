@@ -65,6 +65,10 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
             data = (
               await db.query('select public.pdr_commercial_uf($1,$2,$3) v', [p.p_unit, p.p_action, p.p_data])
             ).rows[0].v;
+          else if (url.pathname.endsWith('pdr_commercial_goals'))
+            data = (
+              await db.query('select public.pdr_commercial_goals($1,$2,$3) v', [p.p_unit, p.p_action, p.p_data])
+            ).rows[0].v;
           else if (url.pathname.endsWith('pdr_profiles')) data = [
             { id:'nicolas',name:'Nicolás Albornoz',locked:true },
             { id:'benjamin',name:'Benjamín Hernández',locked:true },
@@ -96,6 +100,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
       new URL('../../supabase/migrations/20261130211538_commercial_projection.sql', import.meta.url), 'utf8',
     ));
     await db.exec(await readFile(new URL('../../supabase/migrations/20261201123455_commercial_daily_uf.sql', import.meta.url), 'utf8'));
+    await db.exec(await readFile(new URL('../../supabase/migrations/20261201131201_commercial_monthly_goals.sql', import.meta.url), 'utf8'));
     await setup(page.context());
     await setup(mobile);
     await page.goto('/');
@@ -132,6 +137,10 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Vigencia desde').fill('2026-11-01');
     await page.getByRole('button', { name: 'Guardar', exact: true }).click();
     await page.getByRole('button', { name: 'Proyección semanal', exact: false }).click();
+    await page.locator('#goal-month').fill('2026-12');
+    await page.getByLabel('Meta UF · Coordinación de prueba',{exact:true}).fill('20');
+    await page.getByRole('button',{name:'Guardar meta de Coordinación de prueba'}).click();
+    await expect(page.getByText('Meta mensual guardada.')).toBeVisible();
     await page.getByRole('button', { name: 'Crear semana' }).click();
     await page.getByLabel('Inicio', { exact: true }).fill('2026-11-30');
     await page.getByLabel('Término', { exact: true }).fill('2026-12-06');
@@ -184,6 +193,8 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByRole('button',{name:'Guardar UF por día'}).click();
     await expect(page.getByRole('status').filter({hasText:'Proyección guardada.'})).toBeVisible();
     await page.getByRole('heading',{name:'UF por día'}).scrollIntoViewIfNeeded();
+    await page.locator('#goal-month').fill('2026-12');
+    await expect(page.locator('[data-goal-remaining]')).toHaveText('9,25');
     await page.locator('.daily-uf-panel').screenshot({path:testInfo.outputPath('uf-por-dia.png')});
     await page.getByRole('button', { name: 'Revisar y cerrar' }).click();
     await page.getByRole('checkbox').check();

@@ -123,8 +123,10 @@ function loginView() {
     <section class="portal-grid" aria-label="Perfiles del Workspace">
       ${state.profiles.map((p) => `<button type="button" data-profile="${esc(p.id)}" class="portal-card">${glyph}
         <strong>${esc(p.name)}</strong><small>${p.locked ? 'Acceso con contraseña' : 'Acceso directo'}</small></button>`).join('')}
-      ${teams.map(([unit, name]) => `<a class="portal-card portal-team" href="/?unidad=${unit}&amp;demo=1">${glyph}
-        <strong>${name}</strong><small>${unit}</small></a>`).join('')}
+      ${teams.map(([unit, name]) => `<article class="portal-card portal-team">
+        <a class="portal-team-main" href="/?unidad=${unit}&amp;demo=1">${glyph}<strong>${name}</strong><small>${unit}</small></a>
+        <a class="portal-team-work" href="/?unidad=${unit}" aria-label="Acceso de trabajo a ${unit}">Acceso de trabajo</a>
+      </article>`).join('')}
     </section>`;
 }
 function portalView() {

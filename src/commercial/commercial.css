@@ -32,6 +32,14 @@
 .demo-banner span{font-size:.84rem}
 .layout .identity>a{color:#d6e8e8;text-decoration:underline;margin-top:10px;font-size:.9rem}
 
+.commercial .monthly-goals{margin-bottom:18px;padding:0;overflow:hidden}
+.monthly-goals .scroll{border-inline:0;border-radius:0}
+.monthly-goals td{font-variant-numeric:tabular-nums}
+.monthly-goals td[data-goal-remaining]{background:#e1f2e6;font-weight:700}
+.monthly-goals form input{width:120px}
+.monthly-goals form label{font-size:.75rem}
+.monthly-goals .daily-uf-heading{flex-wrap:wrap}
+
 .layout aside .brand,.commercial .loginLogo{display:flex;align-items:center;gap:6px;text-decoration:none;color:#07543b;width:auto;height:auto}
 .layout aside .brand img,.commercial .loginLogo img{width:37px;height:32px;object-fit:contain}
 .layout aside .brand strong,.commercial .loginLogo strong{font:700 1rem/1.05 Georgia,serif}

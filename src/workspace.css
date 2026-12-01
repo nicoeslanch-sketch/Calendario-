@@ -67,3 +67,6 @@ main{width:min(1220px,93%);margin:auto;min-height:calc(100vh - 230px);padding:44
 .portal .portal-brand{display:flex;align-items:center;gap:6px;text-decoration:none;color:#07543b}
 .portal .portal-brand img{width:38px;height:35px}.portal-brand strong{font:700 1rem/1.05 Georgia,serif}
 @media(max-width:650px){.portal .portal-brand{max-width:154px}.portal .portal-brand img{width:29px;height:25px}.portal-brand strong{font-size:.83rem}}
+
+.portal-team-main{display:flex;flex:1;flex-direction:column;align-items:flex-start;gap:6px;width:100%;color:inherit;text-decoration:none}
+.portal-team-work{font-size:.85rem;font-weight:650;color:#095b41;text-underline-offset:3px}
