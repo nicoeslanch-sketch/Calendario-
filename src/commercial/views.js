@@ -132,12 +132,13 @@ function calendar(s) {
 function roster(s) {
   const live = s.data.roster.filter((m) => m.status !== 'Inactivo'),
     cs = live.filter((m) => !m.parent),
-    es = live.filter((m) => m.parent);
-  const list = s.data.roster.filter(
+    es = live.filter((m) => m.parent),
+    displayed = s.showInactive ? s.data.roster : live;
+  const list = displayed.filter(
     (m) =>
       !m.parent &&
       (!s.search ||
-        [m, ...es.filter((e) => e.parent === m.id)].some((e) =>
+        [m, ...displayed.filter((e) => e.parent === m.id)].some((e) =>
           e.name.toLocaleLowerCase().includes(s.search),
         )),
   );
@@ -156,21 +157,25 @@ function roster(s) {
         actionMenu('Más acciones', action('links', 'Formularios semanales') +
           (s.demo ? '' : action('import', 'Importar dotación'))),
     ) +
-    `<div class="toolbar"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label></div>` +
+    `<div class="toolbar roster-controls"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label>
+      <label><input id="roster-inactive" type="checkbox" ${s.showInactive ? 'checked' : ''}> Mostrar inactivos</label></div>` +
     (list.length
       ? '<div class="roster-register"><div class="roster-head"><span>Coordinador</span><span>Ejecutivos</span><span>Estado</span></div>' + list
           .map(
             (c) =>
-              `<details class="group roster-group" ${s.search ? 'open' : ''}><summary><span>${esc(c.name)}</span><small>${es.filter((e) => e.parent === c.id).length} ejecutivos</small>${badge(c.status)}</summary><div class="actions">${action('member', 'Editar coordinador', c.id)}${action('add-exec', 'Agregar ejecutivo', c.id)}</div>${table(
-                ['Ejecutivo', 'Estado', 'Vigencia', ''],
-                s.data.roster
+              `<details class="group roster-group" data-roster-coordinator="${esc(c.id)}" ${c.status !== 'Inactivo' ? 'data-roster-drop' : ''} ${s.search || s.rosterOpen.has(c.id) ? 'open' : ''}>
+                <summary><span>${esc(c.name)}</span><small>${es.filter((e) => e.parent === c.id).length} ejecutivos</small>${badge(c.status)}</summary>
+                <div class="actions">${action('member', 'Editar coordinador', c.id)}${c.status === 'Inactivo' ? '' : action('add-exec', 'Agregar ejecutivo', c.id)}</div>${table(
+                ['Ejecutivo', 'Estado', 'Vigencia', 'Acciones'],
+                displayed
                   .filter((e) => e.parent === c.id)
                   .map((e) =>
                     tr([
-                      esc(e.name),
+                      (e.status === 'Inactivo' ? '' : `<span class="roster-grip" draggable="true" data-executive-drag="${esc(e.id)}" title="Arrastrar a otro coordinador" aria-hidden="true">⠿</span>`) + esc(e.name),
                       badge(e.status),
                       showDay(e.effective),
-                      action('member', 'Editar', e.id),
+                      `<div class="roster-row-actions">${action('member', 'Editar', e.id)}${e.status === 'Inactivo' ? '' :
+                        (cs.length > 1 ? action('move-exec', 'Mover', e.id) : '') + action('remove-exec', 'Eliminar', e.id)}</div>`,
                     ]),
                   )
                   .join(''),

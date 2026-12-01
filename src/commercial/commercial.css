@@ -10,6 +10,16 @@
 .roster-group summary .tag{width:max-content;max-width:100%;white-space:normal}
 .roster-group summary small{margin:0}
 .roster-group .actions,.roster-group .scroll{margin:0 10px 10px}
+.roster-controls label:has(#roster-inactive){flex-direction:row;align-items:center;gap:6px}
+.roster-grip{display:inline-block;margin-right:7px;color:#486b5b;font-size:1.15em;cursor:grab;touch-action:none}
+.roster-grip:active{cursor:grabbing}
+.roster-drop-target>summary{background:#e0f2e8;box-shadow:inset 0 0 0 2px #3d8d69}
+.roster-row-actions{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.commercial .roster-row-actions button{min-height:32px;padding:4px 8px;font-size:.82rem}
+.commercial .roster-row-actions [data-action='remove-exec']{color:#8d2b2b}
+.commercial .roster-row-actions [data-action='remove-exec']:hover{background:#fff0ef}
+.commercial [data-form='remove-exec'] .primary{background:#9b3333;border-color:#9b3333}
+.commercial [data-form='remove-exec'] .primary:hover{background:#7e2626}
 
 .commercial .daily-uf-panel{margin-top:18px;padding:0;overflow:hidden}
 .daily-uf-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 16px}

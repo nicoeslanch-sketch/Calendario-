@@ -253,6 +253,32 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     }
     await participant.reload();
     await expect(participant.getByRole('heading', { name: 'Formulario no disponible' })).toBeVisible();
+    await page.getByRole('button', { name: 'Mi dotación' }).click();
+    await page.getByRole('button', { name: 'Agregar integrante' }).click();
+    await page.getByLabel('Nombre completo').fill('Coordinación de destino');
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    const origin = page.locator('.roster-group').filter({has:page.getByText('Coordinación de prueba',{exact:true})});
+    const dest = page.locator('.roster-group').filter({has:page.getByText('Coordinación de destino',{exact:true})});
+    if (await origin.getAttribute('open') === null) await origin.locator('summary').click();
+    await origin.locator('[data-executive-drag]').dragTo(dest.locator('summary'));
+    const memberRow = (group) => group.getByRole('row').filter({hasText:'Ejecutivo de prueba'});
+    await expect(memberRow(dest)).toBeVisible();
+    await expect(memberRow(origin)).toHaveCount(0);
+
+    await memberRow(dest).getByRole('button',{name:'Mover',exact:true}).click();
+    await dialog.getByLabel('Nuevo coordinador').selectOption({label:'Coordinación de prueba'});
+    await dialog.getByRole('button',{name:'Confirmar traslado'}).click();
+    await expect(memberRow(origin)).toBeVisible();
+
+    await memberRow(origin).getByRole('button',{name:'Eliminar',exact:true}).click();
+    await expect(dialog.getByText(/¿Estás seguro de eliminar/)).toContainText('Ejecutivo de prueba');
+    await dialog.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await expect(memberRow(origin)).toBeVisible();
+    await memberRow(origin).getByRole('button',{name:'Eliminar',exact:true}).click();
+    await dialog.getByRole('button',{name:'Eliminar de dotación',exact:true}).click();
+    await expect(memberRow(origin)).toHaveCount(0);
+    await page.getByRole('checkbox',{name:'Mostrar inactivos'}).check();
+    await expect(memberRow(origin)).toContainText('Inactivo');
     expect(errs).toEqual([]);
   } finally {
     await mobile.close();
