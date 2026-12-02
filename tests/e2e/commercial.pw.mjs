@@ -148,13 +148,18 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(page.getByRole('heading',{name:'Proyección semanal'})).toBeVisible();
     await expect(mobileNavigation).toHaveValue('2');
     await page.setViewportSize(desktop);
-    await expect(page.getByText('Selecciona «Crear semana» para comenzar.')).toBeVisible();
+    await expect(page.getByText('Elige «Crear semana» en el selector de Semana.')).toBeVisible();
+    await expect(page.getByRole('button',{name:'Crear semana',exact:true})).toHaveCount(0);
     await page.locator('#commercial-period').selectOption('new');
     await page.getByRole('dialog').getByLabel('Mes comercial').fill('2026-12');
     await page.getByLabel('Desde',{exact:true}).fill('2026-11-05');
     await page.getByLabel('Hasta (inclusive)').fill('2026-12-06');
     await page.getByRole('button',{name:'Guardar mes comercial'}).click();
-    await page.getByRole('button',{name:'Crear semana'}).click();
+    await expect(page.locator('#commercial-period')).toHaveValue('2026-12');
+    await page.locator('#week').selectOption('new');
+    await page.getByRole('dialog').getByRole('button',{name:'Cancelar'}).click();
+    await expect(page.locator('#week')).toHaveValue('');
+    await page.locator('#week').selectOption('new');
     await page.getByLabel('Inicio',{exact:true}).fill('2026-11-30');
     await page.getByLabel('Término',{exact:true}).fill('2026-12-06');
     await page.getByRole('dialog').getByRole('button',{name:'Crear semana'}).click();
@@ -243,7 +248,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Meta UF · Coordinación de prueba',{exact:true}).fill('20');
     await page.getByRole('button',{name:'Guardar meta de Coordinación de prueba'}).click();
     await expect(page.getByText('Meta mensual guardada.')).toBeVisible();
-    await page.getByRole('button', { name: 'Crear semana' }).click();
+    await page.locator('#week').selectOption('new');
     await page.getByLabel('Inicio', { exact: true }).fill('2026-11-30');
     await page.getByLabel('Término', { exact: true }).fill('2026-12-06');
     await page.getByLabel('Período comercial').fill('Diciembre');
@@ -261,7 +266,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByRole('button', { name: 'Proyección semanal' }).click();
     await expect(page.getByLabel('Coordinación de prueba · PORTEO Proyección', {exact:true})).toHaveValue('5');
     await page.screenshot({path:testInfo.outputPath('proyeccion.png')});
-    await page.getByLabel('Semana comercial').selectOption('new');
+    await page.locator('#week').selectOption('new');
     await expect(page.getByRole('dialog').getByRole('heading', {name:'Crear planificación semanal'})).toBeVisible();
     await page.getByRole('button',{name:'Cancelar',exact:true}).click();
     await page.getByRole('button',{name:'Formularios',exact:true}).click();
