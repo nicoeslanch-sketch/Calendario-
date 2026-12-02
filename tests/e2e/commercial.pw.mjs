@@ -155,6 +155,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Desde',{exact:true}).fill('2026-11-05');
     await page.getByLabel('Hasta (inclusive)').fill('2026-12-06');
     await page.getByRole('button',{name:'Guardar mes comercial'}).click();
+    await expect(page.locator('#commercial-period')).toHaveValue('2026-12');
     await page.locator('#week').selectOption('new');
     await page.getByRole('dialog').getByRole('button',{name:'Cancelar'}).click();
     await expect(page.locator('#week')).toHaveValue('');
