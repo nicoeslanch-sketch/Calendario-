@@ -1,6 +1,6 @@
 import { esc, field, fmt, ratio } from './model.js';
 
-function monthlyGoalsView(month, goals) {
+function monthlyGoalsView(month, goals, period) {
   const rows = goals.map((goal) => {
     const formId = 'goal-' + goal.id;
     const remaining = goal.target == null ? null : Math.max(0, Math.round(goal.target * 100) - Math.round(goal.actual * 100)) / 100;
@@ -21,13 +21,13 @@ function monthlyGoalsView(month, goals) {
   return `<section class="screen-panel monthly-goals" aria-labelledby="monthly-goals-title">
     <div class="daily-uf-heading">
       <h2 id="monthly-goals-title">Metas mensuales por coordinador</h2>
-      <label>Mes <input id="goal-month" type="month" value="${esc(month)}" required></label>
+      ${period ? '' : `<label>Mes <input id="goal-month" type="month" value="${esc(month)}" required></label>`}
     </div>
     ${rows ? `<div class="scroll" tabindex="0" aria-label="Desplazar tabla de metas mensuales">
       <table><thead><tr><th scope="col">Coordinador</th><th scope="col">Meta UF</th>
         <th scope="col">UF acumuladas</th><th scope="col">UF faltantes</th><th scope="col">Cumplimiento</th><th scope="col">Guardar meta</th>
       </tr></thead><tbody>${rows}</tbody></table></div>` : '<p class="daily-uf-note">No hay coordinadores vigentes en el mes seleccionado.</p>'}
-    <p class="daily-uf-note">El avance suma las UF aprobadas con fecha y las correcciones diarias del mes calendario.</p>
+    <p class="daily-uf-note">${period ? 'El avance suma las UF reales de las semanas de este mes comercial.' : 'El avance suma las UF registradas por fecha del mes calendario.'}</p>
   </section>`;
 }
 export { monthlyGoalsView };

@@ -54,11 +54,12 @@ function shell(s, content) {
     <label class="mobile-sections">Sección comercial<select id="commercial-section">${options(tabs.map((t,i) => [String(i),t]),String(s.tab))}</select></label>
     <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.publicAccess ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
-    ${s.publicAccess ? `<div class="public-banner"><span>Tus cambios se guardan en tu espacio de trabajo.</span>${action('workspace-link', 'Enlace de trabajo')}</div>` : ''}
+    ${s.publicAccess ? `<div class="public-banner"><span>Dotación compartida por unidad · Planificación en tu espacio de edición</span>${action('workspace-link', 'Enlace de trabajo')}</div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
       ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}
       ${s.tab === 3 && s.week?.forms.length && !s.week.closed ? action('batch-links', 'Enviar formularios', '', true) : ''}</section>
-    ${s.data.admin || useWeek ? `<div class="toolbar week-controls">
+    ${s.data.admin || useWeek || (s.publicAccess && s.tab === 5) ? `<div class="toolbar week-controls">
+      ${s.publicAccess && s.tab >= 2 ? `<label>Mes comercial<select id="commercial-period"><option value="">Todas las semanas</option>${options(s.data.periods.map(p => [p.month, p.month+' · '+showDay(p.start)+' – '+showDay(p.end)]),s.period)}<option value="new">Definir mes comercial…</option></select></label>` : ''}
       ${useWeek ? `<label>Semana comercial <select id="week">
       ${s.data.weeks.length ? options(s.data.weeks.map(w => [w.id, labelWeek(w)]),s.week?.id) : '<option value="" disabled selected>Sin semanas registradas</option>'}
       <option value="new">+ Crear semana…</option>
@@ -130,13 +131,13 @@ function calendar(s) {
   return '<section class="screen-panel calendar-panel">' + controls + body + '</section>';
 }
 function roster(s) {
-  const live = s.data.roster.filter((m) => m.status !== 'Inactivo'),
+  const live = s.data.roster.filter((m) => !['Inactivo','Finiquitado'].includes(m.status)),
     cs = live.filter((m) => !m.parent),
     es = live.filter((m) => m.parent),
-    displayed = s.showInactive ? s.data.roster : live;
-  const list = displayed.filter(
+    displayed = s.data.roster.filter(m => s.showInactive ? m.status !== 'Activo' : m.status === 'Activo');
+  const list = s.data.roster.filter(
     (m) =>
-      !m.parent &&
+      !m.parent && (displayed.includes(m) || displayed.some(e => e.parent === m.id)) &&
       (!s.search ||
         [m, ...displayed.filter((e) => e.parent === m.id)].some((e) =>
           e.name.toLocaleLowerCase().includes(s.search),
@@ -164,18 +165,18 @@ function roster(s) {
       ? '<div class="roster-register"><div class="roster-head"><span>Coordinador</span><span>Ejecutivos</span><span>Estado</span></div>' + list
           .map(
             (c) =>
-              `<details class="group roster-group" data-roster-coordinator="${esc(c.id)}" ${c.status !== 'Inactivo' ? 'data-roster-drop' : ''} ${s.search || s.rosterOpen.has(c.id) ? 'open' : ''}>
-                <summary><span>${esc(c.name)}</span><small>${es.filter((e) => e.parent === c.id).length} ejecutivos</small>${badge(c.status)}</summary>
-                <div class="actions">${action('member', 'Editar coordinador', c.id)}${c.status === 'Inactivo' ? '' : action('add-exec', 'Agregar ejecutivo', c.id)}</div>${table(
+              `<details class="group roster-group" data-roster-coordinator="${esc(c.id)}" ${c.status === 'Activo' ? 'data-roster-drop' : ''} ${s.showInactive || s.search || s.rosterOpen.has(c.id) ? 'open' : ''}>
+                <summary><span>${esc(c.name)}</span><small>${displayed.filter((e) => e.parent === c.id).length} ejecutivos</small>${badge(c.availabilityOnly ? 'Fuera de actividad' : c.status)}</summary>
+                <div class="actions">${action('member', 'Editar coordinador', c.id)}${['Inactivo','Finiquitado'].includes(c.status) ? '' : action('add-exec', 'Agregar ejecutivo', c.id)}</div>${table(
                 ['Ejecutivo', 'Estado', 'Vigencia', 'Acciones'],
                 displayed
                   .filter((e) => e.parent === c.id)
                   .map((e) => {
-                    const active = e.status !== 'Inactivo';
+                    const active = !['Inactivo','Finiquitado'].includes(e.status);
                     const movable = active && cs.length > 1;
                     return tr([
                       `${movable ? '<span class="roster-grip" aria-hidden="true">⠿</span>' : ''}<span>${esc(e.name)}</span>`,
-                      badge(e.status),
+                      badge(e.availabilityOnly ? 'Fuera de actividad' : e.status),
                       showDay(e.effective),
                       `<div class="roster-row-actions">${action('member', 'Editar', e.id)}${movable ? action('move-exec', 'Mover', e.id) : ''}
                         ${active ? action('remove-exec', 'Eliminar', e.id) : ''}</div>`,
@@ -185,7 +186,7 @@ function roster(s) {
               )}</details>`,
           )
           .join('') + '</div>'
-      : empty('Agrega el primer coordinador de tu unidad.'))
+      : empty(s.showInactive ? 'No hay integrantes fuera de actividad para este filtro.' : 'No hay integrantes activos para este filtro.'))
   );
 }
 function projection(s) {
@@ -216,7 +217,7 @@ function projection(s) {
       .join('') : '';
   const panes = {
     summary: worksheet,
-    goals: monthlyGoalsView(s.goalMonth,s.monthlyGoals),
+    goals: monthlyGoalsView(s.goalMonth,s.monthlyGoals,s.period),
     daily: w ? dailyUfView(w, s.projectionChanges) : '',
     forms,
   };
@@ -303,12 +304,12 @@ function history(s) {
   return (
     title(
       'Semanas de la unidad',
-      action('report-preview', 'Vista previa') +
+      (s.publicAccess && s.data.weeks.length ? action('mail-report', 'Enviar reporte semanal') : '') + action('report-preview', 'Vista previa') +
         actionMenu('Descargar', action('export-xlsx', 'Descargar Excel') + action('export-pdf', 'Descargar PDF')),
     ) +
     `<div class="toolbar"><label>Desde <input type="date" id="from" value="${esc(s.from)}"></label><label>Hasta <input type="date" id="to" value="${esc(s.to)}"></label></div>` +
     table(
-      ['Seleccionar', 'Semana', 'Período', 'Estado', 'Entrevistas', 'UF real', 'Cumplimiento', 'Versiones'],
+      ['Seleccionar', 'Semana', 'Período', 'Estado', 'Entrevistas', 'UF real', 'Cumplimiento', 'Acciones'],
       s.data.weeks
         .filter((w) => (!s.from || w.end_date >= s.from) && (!s.to || w.start_date <= s.to))
         .map((w) => {
@@ -322,7 +323,7 @@ function history(s) {
             fmt(report?.interviews),
             fmt(report?.ufReal),
             completion == null ? '—' : fmt(completion)+' %',
-            action('history', 'Ver cierres', w.id),
+            action('history', 'Ver cierres', w.id) + (s.publicAccess ? action('delete-week', 'Eliminar semana y reporte', w.id) : ''),
           ]);
         })
         .join(''),

@@ -29,7 +29,7 @@ function editor(
       <div class="capture-main">${select('status', 'Estado', statuses, row.status)}
         ${field('day', 'Fecha', 'date', row.day, `min="${esc(start_date)}" max="${esc(end_date)}"`)}
         ${select('source', 'Fuente', [['', 'Seleccionar'], ...catalog.map((c) => c.name)], row.source)}
-        ${numeric('real')}${numeric('ufReal')}
+        ${numeric('real')}${field('sales','Ventas cerradas','number',row.sales,'min="0" step="1" max="999999999"')}${numeric('ufReal')}
       </div>
       <details class="capture-extra"><summary>Proyección, observaciones y compromisos</summary><div class="fields">
         ${['plan','pending','p','r','ufPlan','smad'].map(numeric).join('')}
