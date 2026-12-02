@@ -60,12 +60,12 @@ function shell(s, content) {
       ${s.tab === 3 && s.week?.forms.length && !s.week.closed ? action('batch-links', 'Enviar formularios', '', true) : ''}</section>
     ${s.data.admin || useWeek || (s.publicAccess && s.tab === 5) ? `<div class="toolbar week-controls">
       ${s.publicAccess && s.tab >= 2 ? `<label>Mes comercial<select id="commercial-period"><option value="">Todas las semanas</option>${options(s.data.periods.map(p => [p.month, p.month+' · '+showDay(p.start)+' – '+showDay(p.end)]),s.period)}<option value="new">Definir mes comercial…</option></select></label>` : ''}
-      ${useWeek ? `<label>Semana comercial <select id="week">
+      ${useWeek ? `<label>Semana <select id="week">
       ${s.data.weeks.length ? options(s.data.weeks.map(w => [w.id, labelWeek(w)]),s.week?.id) : '<option value="" disabled selected>Sin semanas registradas</option>'}
       <option value="new">+ Crear semana…</option>
       </select></label>` : ''}
       ${s.data.admin ? `<label>Equipo <select id="unit">${options(Object.keys(UNITS),s.unit)}</select></label>` : ''}
-      ${useWeek ? s.week ? badge(s.week.closed?'Cerrada':'Abierta') : action('new-week','Crear semana','',true) : ''}
+      ${useWeek && s.week ? badge(s.week.closed?'Cerrada':'Abierta') : ''}
     </div>` : ''}
     ${content}</main></div>`;
 }
@@ -199,7 +199,7 @@ function projection(s) {
   const worksheet = w ? projectionMatrix(w, s.projectionChanges) +
     (w.catalog.some((c) => !c.grouping)
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'
-      : '') : empty('Selecciona «Crear semana» para comenzar.');
+      : '') : empty('Elige «Crear semana» en el selector de Semana.');
   const forms = w ? title('Formularios por coordinador', w.forms.length && !w.closed ? action('batch-links', 'Enviar formularios', '', true) : '') +
     w.forms
       .map(
@@ -339,7 +339,7 @@ function history(s) {
 function view(s) {
   const renderer = [calendar, roster, projection, interviews, minutes, history][s.tab];
   const content = (s.tab === 3 || s.tab === 4) && !s.week
-    ? empty('Crea la primera semana para comenzar.')
+    ? empty('Elige «Crear semana» en el selector de Semana.')
     : renderer(s);
   return shell(
     s,
