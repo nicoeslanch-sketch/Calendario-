@@ -266,7 +266,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByRole('button', { name: 'Proyección semanal' }).click();
     await expect(page.getByLabel('Coordinación de prueba · PORTEO Proyección', {exact:true})).toHaveValue('5');
     await page.screenshot({path:testInfo.outputPath('proyeccion.png')});
-    await page.getByLabel('Semana comercial').selectOption('new');
+    await page.getByLabel('Semana',{exact:true}).selectOption('new');
     await expect(page.getByRole('dialog').getByRole('heading', {name:'Crear planificación semanal'})).toBeVisible();
     await page.getByRole('button',{name:'Cancelar',exact:true}).click();
     await page.getByRole('button',{name:'Formularios',exact:true}).click();
