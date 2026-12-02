@@ -24,6 +24,8 @@ import {
 } from './model.js';
 import { view, tr } from './views.js';
 import { editor } from './editor.js';
+import { belongsToPeriod, openPublicWorkspace } from './public-workspace.js';
+import { reportComposer } from './weekly-mail.js';
 import { updateProjection } from './projection.js';
 import { updateDailyUf } from './uf-daily-view.js';
 import './commercial.css';
@@ -34,6 +36,8 @@ const configUrl = import.meta.env.VITE_SUPABASE_URL,
   key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const token = params.has('formulario') ? location.hash.slice(1) : '';
 const unit = params.get('unidad') || sessionStorage.getItem('pdr-selected-unit');
+const periodKey = 'pdr-commercial-period:' + unit;
+const rememberedPeriod = params.get('publico') === '1' || params.get('demo') === '1' ? sessionStorage.getItem(periodKey) || '' : '';
 const s = {
   unit: Object.hasOwn(UNITS, unit) ? unit : 'OLIMPO',
   publicAccess: params.get('publico') === '1' || params.get('demo') === '1',
@@ -50,7 +54,8 @@ const s = {
   from: '',
   to: '',
   projectionChanges: {},
-  goalMonth: today().slice(0, 7),
+  goalMonth: rememberedPeriod || today().slice(0, 7),
+  period: rememberedPeriod,
   monthlyGoals: [],
 };
 const drafts = new Map();
@@ -168,6 +173,9 @@ async function refresh(weekId = s.week?.id) {
     s.tab === 5 ? callUf('report_index') : null,
     s.tab === 2 ? callGoals('load', { month:s.goalMonth }) : [],
   ]);
+  const period = data.periods?.find(p => p.month === s.period);
+  if (!period) s.period = '';
+  if (period) data.weeks = data.weeks.filter(w => belongsToPeriod(w, period));
   const id = data.weeks.find((w) => w.id === weekId)?.id || data.weeks[0]?.id;
   const week = id ? await call('week', { week: id }) : null;
   s.data = data;
@@ -187,7 +195,7 @@ function login() {
    <div class="actions"><a href="/?unidad=${esc(s.unit)}&amp;publico=1${section}">Abrir espacio público</a><a href="/?inicio">Volver a los perfiles</a></div></main>`;
 }
 function coords(list = s.data.roster) {
-  return list.filter((m) => !m.parent && m.status !== 'Inactivo').map((m) => [m.id, m.name]);
+  return list.filter((m) => !m.parent && !['Inactivo','Finiquitado'].includes(m.status)).map((m) => [m.id, m.name]);
 }
 async function changeExecutive({ id, from, parent }, remove = false) {
   const { roster } = await call('load');
@@ -238,19 +246,37 @@ async function shareUrl(form) {
   }
   return url.href;
 }
-function shareControls(form, url) {
+function shareControls(form, url, expanded = false) {
   const subject = `Formulario de entrevistas · ${s.unit}`;
   const message = `Hola, ${form.name}. Completa el formulario de entrevistas de la semana ${labelWeek(s.week)}.\n${url}`;
   return `<section class="share-form"><h3>${esc(form.name)}</h3><label>Enlace individual<input readonly data-share="${esc(form.id)}" value="${esc(url)}"></label>
     <div class="actions">${action('copy', 'Copiar enlace', form.id)}
       <a class="button primary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(message)}">Enviar por WhatsApp</a>
-      <a class="button" href="mailto:?subject=${encodeURIComponent(subject)}&amp;body=${encodeURIComponent(message)}">Enviar por correo</a>
+      <a class="button" href="mailto:${encodeURIComponent(s.data.contacts?.[form.coordinator] ?? '')}?subject=${encodeURIComponent(subject)}&amp;body=${encodeURIComponent(message)}">Enviar por correo</a>
       <a class="button" target="_blank" rel="noopener noreferrer" href="${esc(url)}">Abrir formulario</a>
-    </div></section>`;
+    </div><details ${expanded ? 'open' : ''}><summary>Ver formulario como coordinador</summary><iframe title="Vista previa del formulario de ${esc(form.name)}" loading="lazy" src="${esc(url.replace('#','&vista=1#'))}" style="width:100%;height:420px;border:0"></iframe></details></section>`;
 }
 async function handle(a, id) {
   const w = s.week;
   switch (a) {
+    case 'delete-week': {
+      const week = s.data.weeks.find(w => w.id === id);
+      if (!week) break;
+      pop('Eliminar semana y reporte', form('delete-week',
+        `<input type="hidden" name="week" value="${esc(id)}"><p class="wide">¿Estás seguro de eliminar la semana del <strong>${esc(labelWeek(week))}</strong> de ${esc(s.unit)}?</p>
+        <p class="wide">Se eliminarán su proyección, formularios, respuestas, minutas, compromisos y cierres del historial. Sus enlaces dejarán de funcionar y sus UF se descontarán del mes. Esta acción es definitiva.</p>`,
+        'Sí, eliminar semana y reporte'));
+      modal.querySelector('[data-dismiss]')?.focus();
+      break;
+    }
+    case 'mail-report':
+      pop('Enviar reporte semanal','<div id="weekly-mail"></div>');
+      await reportComposer(modal.querySelector('#weekly-mail'), s, call);
+      break;
+    case 'period':
+      pop('Definir mes comercial',form('period',field('month','Mes comercial','month',s.goalMonth,'required') +
+        field('start','Desde','date','','required') + field('end','Hasta (inclusive)','date','','required'),'Guardar mes comercial'));
+      break;
     case 'workspace-link':
       pop('Enlace de trabajo', `<p>Guarda este enlace para abrir tu espacio de edición en otro dispositivo. Compártelo solo con quien deba editarlo.</p>
         <label>Enlace de edición<input readonly data-share="workspace" value="${esc(publicWorkspace.workLink())}"></label>
@@ -279,14 +305,16 @@ async function handle(a, id) {
       await refresh(id);
       break;
     case 'new-week': {
-      const start = monday(today());
+      const period = s.data.periods?.find(p => p.month === s.period);
+      const next = s.data.weeks[0] ? offsetDay(s.data.weeks[0].end_date,1) : period?.start;
+      const start = period ? (next <= period.end ? next : period.start) : monday(today());
       pop(
         'Crear planificación semanal',
         form(
           'new_week',
           field('start', 'Inicio', 'date', start, 'required') +
-            field('end', 'Término', 'date', offsetDay(start, 6), 'required') +
-            field('period', 'Período comercial', 'text', '', 'required maxlength="80"') +
+            field('end', 'Término', 'date', period && offsetDay(start,6)>period.end ? period.end : offsetDay(start, 6), 'required') +
+            (period ? `<input type="hidden" name="month" value="${esc(period.month)}">` : field('period', 'Período comercial', 'text', '', 'required maxlength="80"')) +
             field('target', 'Objetivo UF', 'number', '', 'min="0" step="0.01"'),
           'Crear semana',
         ),
@@ -308,7 +336,8 @@ async function handle(a, id) {
               [['', 'Jefatura de unidad'], ...coords().filter(([k]) => k !== m?.id)],
               m?.parent || (a === 'add-exec' ? id : ''),
             ) +
-            select('status', 'Estado', ['Activo', 'Licencia', 'Curso', 'Vacaciones', 'Inactivo'], m?.status) +
+            (s.publicAccess && a !== 'add-exec' && !m?.parent ? field('email','Correo del coordinador','email',s.data.contacts?.[id] ?? '') : '') +
+            select('status', 'Estado', ['Activo', 'Licencia', 'Curso', 'Vacaciones', 'Inactivo', ...(s.publicAccess ? ['Finiquitado'] : [])], m?.status) +
             field('effective', 'Vigencia desde', 'date', today(), 'required'),
         ),
       );
@@ -371,7 +400,7 @@ async function handle(a, id) {
     case 'link': {
       const f = wf(id);
       const url = await shareUrl(f);
-      if (url) pop('Enviar formulario', shareControls(f, url));
+      if (url) pop('Enviar formulario', shareControls(f, url, true));
       break;
     }
     case 'batch-links': {
@@ -517,12 +546,12 @@ async function handle(a, id) {
     case 'close': {
       await saveProjection();
       const week = s.week;
-      const p = week.forms.filter((f) => f.approved == null).length;
+      const p = week.forms.filter((f) => f.state !== 'Aprobado').length;
       const t = { ...totals(approved(week)), ...projectionTotals(week) };
       const checks = [
         [week.forms.some((f) => f.approved || Object.keys(f.projection ?? {}).length), 'Proyección semanal registrada'],
         [p === 0, p === 0 ? 'Respuestas consolidadas' : `${p} formularios por consolidar`],
-        [week.minutes.length > 0, 'Minuta de reunión registrada'],
+        [week.minutes.length > 0, week.minutes.length ? 'Minuta guardada en esta semana' : 'Semana sin minuta'],
         [week.tasks.length > 0, `${week.tasks.length} compromisos registrados`],
       ];
       pop(
@@ -534,9 +563,9 @@ async function handle(a, id) {
         </div><ul class="closing-list">${checks.map(([ok,label]) => `<li><span class="${ok?'checked':''}" aria-hidden="true">${ok?'✓':'–'}</span>${esc(label)}</li>`).join('')}</ul>` +
           form(
             'close',
-            field('date', 'Fecha del cierre', 'date', today(), 'required') +
-              area('reason', 'Justificación si quedan pendientes', '', p > 0 || !week.minutes.length) +
-              `<label class="wide inline-check"><input type="checkbox" required> Confirmo el cierre y el bloqueo de la edición semanal.</label>`,
+            `<input type="hidden" name="date" value="${today()}"><p class="wide">La semana termina el ${showDay(week.end_date)}. El historial registrará hoy como fecha de archivo.</p>` +
+              area('reason', s.publicAccess ? 'Nota de cierre (opcional)' : 'Justificación si quedan pendientes', '', !s.publicAccess && (p > 0 || !week.minutes.length)) +
+              (s.publicAccess ? '<p class="wide">Al archivar, la semana queda disponible para consulta y descarga.</p>' : '<label class="wide inline-check"><input type="checkbox" required> Confirmo el cierre y el bloqueo de la edición semanal.</label>'),
             'Cerrar y archivar',
           ),
       );
@@ -641,10 +670,11 @@ async function handle(a, id) {
 }
 async function startCapture() {
   const data = await capture('read');
+  const preview = params.get('vista') === '1';
   root.innerHTML = `<main class="mobileForm">${brand}<div class="sectionhead"><h1>Registro de entrevistas</h1><span class="tag">Enlace individual</span></div>
     <div class="capture-context"><span>Equipo <strong>${esc(data.unit)}</strong></span><span>Coordinador <strong>${esc(data.name)}</strong></span><span>Semana <strong>${labelWeek(data)}</strong></span></div>
     <p>${data.roster.length} ejecutivos · ${esc(data.state)}</p>${data.reason ? `<p class="hint">${esc(data.reason)}</p>` : ''}<div id="entries"></div></main>`;
-  if (['Recibido', 'Aprobado'].includes(data.state)) {
+  if (!preview && ['Recibido', 'Aprobado'].includes(data.state)) {
     root.querySelector('#entries').innerHTML = empty(
       'Tu información quedó guardada. Puedes cerrar esta página.',
     );
@@ -653,8 +683,9 @@ async function startCapture() {
   let version = data.version;
   cleanup = editor(root.querySelector('#entries'), {
     ...data,
-    auto: true,
+    auto: !preview,
     onSave: async (rows, final) => {
+      if (preview) return;
       const r = await capture(final ? 'submit' : 'draft', { rows, version });
       version = r.version;
       if (final) {
@@ -663,6 +694,7 @@ async function startCapture() {
       }
     },
   });
+  if (preview) root.querySelectorAll('#entries input,#entries select,#entries textarea,#entries button').forEach(el => { el.disabled = true; });
 }
 async function run(work) {
   if (busy) return;
@@ -754,6 +786,17 @@ document.addEventListener('click', (event) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.id === 'commercial-period') {
+    if (el.value === 'new') { el.value=s.period; run(() => handle('period')); }
+    else run(async () => {
+      s.period=el.value;
+      sessionStorage.setItem(periodKey,s.period);
+      if (s.period) s.goalMonth=s.period;
+      s.selected.clear();
+      await refresh(null);
+    });
+    return;
+  }
   if (el.id === 'roster-inactive') {
     s.showInactive = el.checked;
     render();
@@ -915,6 +958,8 @@ document.addEventListener('submit', (e) => {
       delete p.file;
     }
     const r = await call(name, { week: s.week?.id, ...p });
+    if (name === 'delete-week') { drafts.delete(p.week); s.selected.delete(p.week); }
+    if (name === 'period') { s.period = p.month; s.goalMonth = p.month; sessionStorage.setItem(periodKey,p.month); s.selected.clear(); }
     modal.close();
     await refresh(name === 'new_week' ? r.id : s.week?.id);
     notify('Cambios guardados.');
@@ -934,7 +979,6 @@ async function start() {
   if (s.publicAccess) {
     root.innerHTML = `<main class="access">${brand}<p role="status">Cargando el espacio de ${esc(s.unit)}…</p></main>`;
     try {
-      const { openPublicWorkspace } = await import('./public-workspace.js');
       publicWorkspace = await openPublicWorkspace(s.unit, publicRpc);
       await refresh();
     } catch (error) {
@@ -956,6 +1000,14 @@ async function start() {
   }
 }
 start();
+function refreshLiveFigures() {
+  if (!publicWorkspace || !s.data || document.hidden || modal.open || busy || drafts.size ||
+      root.querySelector('[data-unsaved-goal]') || document.activeElement?.matches('input,textarea,select') || ![1,2,3,5].includes(s.tab)) return;
+  run(async () => { if (await publicWorkspace.changed()) await refresh(); });
+}
+root.addEventListener('input', e => { if (e.target.closest('[data-form="monthly-goal"]')) e.target.dataset.unsavedGoal = 'true'; });
+setInterval(refreshLiveFigures, 30000);
+window.addEventListener('focus', refreshLiveFigures);
 window.addEventListener('beforeunload', (event) => {
   if (drafts.size) event.preventDefault();
 });

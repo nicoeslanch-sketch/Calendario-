@@ -69,6 +69,10 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
             data = (
               await db.query('select public.pdr_commercial_goals($1,$2,$3) v', [p.p_unit, p.p_action, p.p_data])
             ).rows[0].v;
+          else if (url.pathname.endsWith('pdr_commercial_changes'))
+            data = (await db.query('select public.pdr_commercial_changes($1,$2) v',[p.p_unit,p.p_token])).rows[0].v;
+          else if (url.pathname.endsWith('pdr_shared_member'))
+            data = (await db.query('select public.pdr_shared_member($1,$2,$3,$4,$5) v',[p.p_unit,p.p_token,p.p_data,p.p_member,p.p_generation])).rows[0].v;
           else if (url.pathname.endsWith('pdr_commercial_public'))
             data = (
               await db.query('select public.pdr_commercial_public($1,$2,$3,$4) v', [p.p_unit,p.p_action,p.p_token,p.p_data])
@@ -117,6 +121,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     )
     insert into commercial.public_roster select 'OLIMPO', gen_random_uuid(), 'Ejecutivo de ' || name, id, date '2026-11-30'
     from coordinators;`);
+    await db.exec(await readFile(new URL('../../supabase/migrations/20261202122648_shared_unit_roster.sql', import.meta.url),'utf8'));
     await setup(page.context());
     await setup(mobile);
     await page.goto('/');
@@ -127,6 +132,15 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(page.getByRole('button',{name:'Enlace de trabajo'})).toBeVisible();
     await page.getByRole('button', {name:'Mi dotación'}).click();
     await expect(page.getByText('Coordinación cuatro', {exact:true})).toBeVisible();
+    await page.locator('.roster-group summary').filter({hasText:'Coordinación tres'}).click();
+    await page.getByRole('row').filter({hasText:'Ejecutivo de Coordinación tres'}).getByRole('button',{name:'Editar',exact:true}).click();
+    await page.getByRole('dialog').getByLabel('Estado').selectOption('Curso');
+    await page.getByRole('button',{name:'Guardar',exact:true}).click();
+    const independent = await mobile.newPage();
+    await independent.goto('/?unidad=OLIMPO&publico=1&seccion=dotacion');
+    await independent.getByRole('checkbox',{name:'Mostrar inactivos'}).check();
+    await expect(independent.getByText('Ejecutivo de Coordinación tres',{exact:true})).toBeVisible();
+    await independent.close();
     const desktop = page.viewportSize();
     await page.setViewportSize({width:390,height:844});
     const mobileNavigation = page.getByLabel('Sección comercial');
@@ -135,10 +149,14 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(mobileNavigation).toHaveValue('2');
     await page.setViewportSize(desktop);
     await expect(page.getByText('Selecciona «Crear semana» para comenzar.')).toBeVisible();
+    await page.locator('#commercial-period').selectOption('new');
+    await page.getByRole('dialog').getByLabel('Mes comercial').fill('2026-12');
+    await page.getByLabel('Desde',{exact:true}).fill('2026-11-05');
+    await page.getByLabel('Hasta (inclusive)').fill('2026-12-06');
+    await page.getByRole('button',{name:'Guardar mes comercial'}).click();
     await page.getByRole('button',{name:'Crear semana'}).click();
     await page.getByLabel('Inicio',{exact:true}).fill('2026-11-30');
     await page.getByLabel('Término',{exact:true}).fill('2026-12-06');
-    await page.getByLabel('Período comercial').fill('Diciembre');
     await page.getByRole('dialog').getByRole('button',{name:'Crear semana'}).click();
     await expect(page.getByRole('rowheader', { name:'Coordinación cuatro',exact:true }).first()).toBeVisible();
     await page.getByRole('button', {name:'UF por día',exact:true}).click();
@@ -169,6 +187,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await publicForm.locator('select[name=source]').selectOption('PV');
     await publicForm.getByLabel('Fecha',{exact:true}).fill('2026-12-01');
     await publicForm.getByLabel('Entrevistas realizadas',{exact:true}).fill('1');
+    await publicForm.getByLabel('Ventas cerradas').fill('1');
     await publicForm.getByLabel('UF vendidas').fill('5');
     await publicForm.getByRole('button',{name:'Enviar al jefe'}).click();
     await expect(publicForm.getByText(/Tu información quedó guardada/)).toBeVisible();
@@ -181,6 +200,28 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(received).toContainText('Recibido');
     await received.getByRole('button',{name:'Revisar respuesta'}).click();
     await expect(page.getByRole('dialog')).toContainText('Ejecutivo de Coordinación dos');
+    await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+    await page.locator('nav button').filter({hasText:'Proyección'}).click();
+    await page.getByRole('button',{name:'UF por día',exact:true}).click();
+    await expect(page.locator('[data-uf-dated-total]')).toHaveText('30,5');
+    await page.getByRole('button',{name:'Proyección',exact:true}).click();
+    await page.getByRole('button',{name:'Revisar y cerrar'}).click();
+    await page.getByRole('button',{name:'Cerrar y archivar'}).click();
+    await expect(page.getByText('Cerrada',{exact:true})).toBeVisible();
+    await page.locator('nav button').filter({hasText:'Historial'}).click();
+    await page.getByRole('button',{name:'Enviar reporte semanal'}).click();
+    await page.getByLabel('Destinatarios').selectOption('all');
+    await expect(page.getByLabel('Mensaje')).toHaveValue(/100 %/);
+    await page.getByRole('button',{name:'Cerrar',exact:true}).click();
+    await page.getByRole('button',{name:'Eliminar semana y reporte',exact:true}).click();
+    await page.getByRole('button',{name:'Cancelar',exact:true}).click();
+    await page.getByRole('button',{name:'Eliminar semana y reporte',exact:true}).click();
+    await page.getByRole('button',{name:'Sí, eliminar semana y reporte'}).click();
+    await expect(page.getByRole('button',{name:'Eliminar semana y reporte',exact:true})).toHaveCount(0);
+    const deletedForm = await mobile.newPage();
+    await deletedForm.goto(publicFormLink);
+    await expect(deletedForm.getByRole('heading',{name:'Formulario no disponible'})).toBeVisible();
+    await deletedForm.close();
     await page.goto('/?unidad=OLIMPO&seccion=dotacion');
     await page.getByLabel('Correo de trabajo').fill(identity.email);
     await page.getByText('Ya tengo contraseña',{exact:true}).click();
