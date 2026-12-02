@@ -105,6 +105,7 @@ function pop(title, content) {
   if (!modal.open) modal.showModal();
 }
 modal.addEventListener('close', () => {
+  if (modal.open) return;
   cleanup();
   cleanup = () => {};
   modal.innerHTML = '';
@@ -960,8 +961,8 @@ document.addEventListener('submit', (e) => {
     const r = await call(name, { week: s.week?.id, ...p });
     if (name === 'delete-week') { drafts.delete(p.week); s.selected.delete(p.week); }
     if (name === 'period') { s.period = p.month; s.goalMonth = p.month; sessionStorage.setItem(periodKey,p.month); s.selected.clear(); }
-    modal.close();
     await refresh(name === 'new_week' ? r.id : s.week?.id);
+    modal.close();
     notify('Cambios guardados.');
   });
 });
