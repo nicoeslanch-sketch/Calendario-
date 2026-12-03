@@ -302,11 +302,6 @@ async function handle(a, id) {
       s.day = today();
       render();
       break;
-    case 'links':
-      s.tab = 2;
-      s.projectionSection = 'forms';
-      await refresh();
-      break;
     case 'open-week':
       s.tab = 2;
       s.projectionSection = 'summary';

@@ -155,8 +155,7 @@ function roster(s) {
     title(
       'Integrantes',
       action('member', 'Agregar integrante', '', true) +
-        actionMenu('Más acciones', action('export-roster', 'Descargar dotación en Excel') + action('links', 'Formularios semanales') +
-          (s.publicAccess ? '' : action('import', 'Importar dotación'))),
+        action('export-roster', 'Descargar dotación') + (s.publicAccess ? '' : action('import', 'Importar dotación')),
     ) +
     `<div class="toolbar roster-controls"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label>
       <label><input id="roster-inactive" type="checkbox" ${s.showInactive ? 'checked' : ''}> Mostrar inactivos</label></div>` +

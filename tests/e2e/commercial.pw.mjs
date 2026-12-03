@@ -137,22 +137,31 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByRole('button', {name:'Mi dotación'}).click();
     await expect(page.getByText('Coordinación cuatro', {exact:true})).toBeVisible();
     async function exportRoster(option) {
-      await page.locator('summary').filter({hasText:'Más acciones'}).click();
+      await expect(page.locator('summary').filter({hasText:'Más acciones'})).toHaveCount(0);
       const [download] = await Promise.all([
         page.waitForEvent('download'),
         page.getByRole('button',{name:option,exact:true}).click(),
       ]);
       expect(download.suggestedFilename()).toMatch(/^Dotación-OLIMPO-.*\.xlsx$/);
-      await page.locator('summary').filter({hasText:'Más acciones'}).click();
+      await download.saveAs(testInfo.outputPath('dotacion-olimpo.xlsx'));
       const book = new ExcelJS.Workbook();
       await book.xlsx.readFile(await download.path());
       expect(book.worksheets.map(sheet => sheet.name)).toEqual(['DOTACION VIG']);
       return book.getWorksheet('DOTACION VIG');
     }
-    const rosterOption = 'Descargar dotación en Excel';
+    const rosterOption = 'Descargar dotación';
     const originalRoster = await exportRoster(rosterOption);
     expect(originalRoster.getCell('G3').value).toBe('Nombre Coordinador');
     expect(originalRoster.getCell('C2').result).toBe(4);
+    expect(originalRoster.getCell('J1').fill.fgColor.argb).toBe('FF95B3D7');
+    expect(originalRoster.getCell('B4').fill.fgColor.argb).toBe('FFA6A6A6');
+    expect(originalRoster.getImages()).toHaveLength(1);
+    for (let row = 4; row <= 10; row += 2) {
+      const lead = originalRoster.getCell('B' + row).value;
+      expect(originalRoster.getCell('J' + row).value).toBe('COORDINADORES COMERCIALES');
+      expect(originalRoster.getCell('B' + (row + 1)).value).toBe('Ejecutivo de ' + lead);
+      expect(originalRoster.getCell('G' + (row + 1)).value).toBe(lead);
+    }
     await page.locator('.roster-group summary').filter({hasText:'Coordinación tres'}).click();
     await page.getByRole('row').filter({hasText:'Ejecutivo de Coordinación tres'}).getByRole('button',{name:'Editar',exact:true}).click();
     await page.getByRole('dialog').getByLabel('Estado').selectOption('Curso');
