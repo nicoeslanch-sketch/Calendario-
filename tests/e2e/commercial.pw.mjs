@@ -256,7 +256,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await linkPeer.getByLabel('Sección comercial').selectOption({label:'Proyección semanal'});
     await linkPeer.getByRole('button',{name:'Formularios',exact:true}).click();
     const coordinatorGroup = linkPeer.locator('[data-projection-pane="forms"] .group').filter({hasText:'Coordinación dos'});
-    await coordinatorGroup.locator('summary').click();
+    await coordinatorGroup.locator(':scope > summary').click();
     await coordinatorGroup.getByRole('button',{name:'Enviar formulario',exact:true}).click();
     await expect(linkPeer.getByLabel('Enlace individual')).toHaveValue(publicFormLink);
     await linkPeer.close();
