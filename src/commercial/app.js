@@ -260,6 +260,13 @@ function shareControls(form, url, expanded = false) {
 async function handle(a, id) {
   const w = s.week;
   switch (a) {
+    case 'export-roster': {
+      if (publicWorkspace) await publicWorkspace.sync();
+      const { roster } = await call('load');
+      const { downloadRoster } = await import('./roster-export.js');
+      await downloadRoster(s.unit, roster, today());
+      break;
+    }
     case 'delete-week': {
       const week = s.data.weeks.find(w => w.id === id);
       if (!week) break;

@@ -3,6 +3,7 @@ import { Buffer } from 'node:buffer';
 import { URL } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { readFile } from 'node:fs/promises';
+import ExcelJS from 'exceljs';
 
 test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', async ({
   page,
@@ -121,6 +122,9 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     )
     insert into commercial.public_roster select 'OLIMPO', gen_random_uuid(), 'Ejecutivo de ' || name, id, date '2026-11-30'
     from coordinators;`);
+    await db.exec(`insert into commercial.public_roster values
+      ('MATRIX',gen_random_uuid(),'Coordinación de Matrix',null,date '2026-11-30'),
+      ('PIONEROS',gen_random_uuid(),'Coordinación de Pioneros',null,date '2026-11-30');`);
     await db.exec(await readFile(new URL('../../supabase/migrations/20261202122648_shared_unit_roster.sql', import.meta.url),'utf8'));
     await setup(page.context());
     await setup(mobile);
@@ -132,10 +136,37 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(page.getByRole('button',{name:'Enlace de trabajo'})).toBeVisible();
     await page.getByRole('button', {name:'Mi dotación'}).click();
     await expect(page.getByText('Coordinación cuatro', {exact:true})).toBeVisible();
+    async function exportRoster(option) {
+      await page.locator('summary').filter({hasText:'Más acciones'}).click();
+      const [download] = await Promise.all([
+        page.waitForEvent('download'),
+        page.getByRole('button',{name:option,exact:true}).click(),
+      ]);
+      expect(download.suggestedFilename()).toMatch(/^Dotación-OLIMPO-.*\.xlsx$/);
+      await page.locator('summary').filter({hasText:'Más acciones'}).click();
+      const book = new ExcelJS.Workbook();
+      await book.xlsx.readFile(await download.path());
+      expect(book.worksheets.map(sheet => sheet.name)).toEqual(['DOTACION VIG']);
+      return book.getWorksheet('DOTACION VIG');
+    }
+    const rosterOption = 'Descargar dotación en Excel';
+    const originalRoster = await exportRoster(rosterOption);
+    expect(originalRoster.getCell('G3').value).toBe('Nombre Coordinador');
+    expect(originalRoster.getCell('C2').result).toBe(4);
     await page.locator('.roster-group summary').filter({hasText:'Coordinación tres'}).click();
     await page.getByRole('row').filter({hasText:'Ejecutivo de Coordinación tres'}).getByRole('button',{name:'Editar',exact:true}).click();
     await page.getByRole('dialog').getByLabel('Estado').selectOption('Curso');
     await page.getByRole('button',{name:'Guardar',exact:true}).click();
+    await expect(page.getByRole('dialog')).toBeHidden();
+    const currentRoster = await exportRoster(rosterOption);
+    const rows = currentRoster.getColumn('B').values;
+    const changed = rows.indexOf('Ejecutivo de Coordinación tres');
+    expect(currentRoster.getCell('E'+changed).value).toBe('CURSO');
+    expect(currentRoster.getCell('G'+changed).value).toBe('Coordinación tres');
+    expect(currentRoster.getCell('A'+changed).value).toBeNull();
+    expect(currentRoster.getCell('K2').result).toBe(1);
+    expect(rows).not.toContain('Coordinación de Matrix');
+    expect(rows).not.toContain('Coordinación de Pioneros');
     const independent = await mobile.newPage();
     await independent.goto('/?unidad=OLIMPO&publico=1&seccion=dotacion');
     await independent.getByRole('checkbox',{name:'Mostrar inactivos'}).check();
