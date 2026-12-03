@@ -105,6 +105,7 @@ async function rosterWorkbookBytes(unit, roster, date, logo) {
   for (const [address, value] of summaries) {
     const cell = sheet.getCell(address);
     cell.value = value;
+    if (typeof value === 'object') cell.numFmt = '0';
     cell.font = { name: 'Arial', size: 10, bold: true, italic: true };
     cell.alignment = { vertical: 'middle', horizontal: ['B2','G2','J1','J2'].includes(address) ? 'right' : 'center' };
   }
