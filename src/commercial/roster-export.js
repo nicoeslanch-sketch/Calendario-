@@ -127,6 +127,7 @@ async function rosterWorkbookBytes(unit, roster, date, logo) {
       const cell = record.getCell(col);
       cell.border = { top: blackLine, left: blackLine, right: blackLine, bottom: blackLine };
       if (col !== 2) cell.alignment = { vertical: 'middle', horizontal: 'center' };
+      if ([2, 7, 9, 10].includes(col)) cell.alignment = { ...cell.alignment, shrinkToFit: true };
       if (isCoordinator && col <= 10) cell.fill = fill(gray);
       if (isCoordinator && (col === 2 || col === 7 || col === 10)) cell.font = { name: 'Arial', size: 9, bold: true };
     }
