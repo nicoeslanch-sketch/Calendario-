@@ -1,8 +1,10 @@
 import { approved, offsetDay, projectionRow, projectionTotals, totals } from './model.js';
 import { dailyUfForForm, sumUf } from './uf-daily.js';
+import { draftQueue } from './workspace-drafts.js';
 
 const readActions = new Set(['load', 'report_index', 'monthly_goals', 'week', 'history']);
 const tokenPattern = /^[a-f0-9]{64}$/;
+const decimal = /^(?:\d{1,9}(?:\.\d{1,2})?|\.\d{1,2})$/;
 const createToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte =>
   byte.toString(16).padStart(2, '0')).join('');
 
@@ -16,6 +18,7 @@ async function openPublicWorkspace(unit, rpc) {
   const existing = localStorage.getItem(tokenKey);
   const token = tokenPattern.test(existing ?? '') ? existing : createToken();
   localStorage.setItem(tokenKey, token);
+  const queue = draftQueue(unit + ':' + token);
   const call = (action, data = {}) => rpc('pdr_commercial_public', {
     p_unit: unit, p_action: action, p_token: action === 'roster' ? null : token, p_data: data,
   });
@@ -42,10 +45,17 @@ async function openPublicWorkspace(unit, rpc) {
     url.hash = new URLSearchParams({ trabajo: token });
     return url.href;
   }
-  async function request(action, data) {
+  async function request(action, data, receipt, retry = true) {
     if (readActions.has(action)) return structuredClone(update(unit, initial.catalog, current, action, data));
     const next = structuredClone(current);
     const result = update(unit, initial.catalog, next, action, data);
+    if (receipt) {
+      const saved = next.editorDrafts?.[receipt.scope];
+      for (const [name, entry] of Object.entries(receipt.fields)) {
+        if (saved?.[name]?.id === entry.id) delete saved[name];
+      }
+      if (saved && !Object.keys(saved).length) delete next.editorDrafts[receipt.scope];
+    }
     const link = action === 'link' ? { token: result.token, week: data.week, form: data.form } : null;
     const payload = { revision, state: next, link };
     const response = action === 'member' ? await rpc('pdr_shared_member', {
@@ -54,17 +64,31 @@ async function openPublicWorkspace(unit, rpc) {
     }) : await call('save', payload);
     if (response.conflict) {
       await sync();
+      if (action === 'editor-drafts' && retry) return request(action, data, null, false);
       throw Error('El espacio cambió en otra pestaña o recibió una respuesta. Vuelve a abrir la sección y reintenta.');
     }
     current = next;
     revision = response.revision;
+    if (receipt) queue.acknowledge({ [receipt.scope]:receipt.fields });
     return structuredClone(result);
   }
   async function changed() {
     const status = await rpc('pdr_commercial_changes', {p_unit:unit,p_token:token});
     return status.revision !== revision || status.roster !== initial.roster.reduce((sum,m) => sum + (m.generation ?? 0),0);
   }
-  return { request, sync, workLink, changed };
+  function draftReceipt(scope) {
+    return { scope, fields:queue.receipt(scope,current.editorDrafts ?? {}) };
+  }
+  async function flushDrafts() {
+    if (!queue.dirty) return;
+    const patches = queue.snapshot();
+    await request('editor-drafts',patches);
+    queue.acknowledge(patches);
+  }
+  return {
+    request, sync, workLink, changed, draftReceipt, flushDrafts, queue,
+    savedFormLink: id => current.formLinks?.[id],
+  };
 }
 
 function replaceRecord(list, data) {
@@ -96,6 +120,16 @@ function saveMember(roster, data) {
 
 function update(unit, catalog, state, action, data) {
   const { roster, meetings, weeks, history, goals } = state;
+  if (action === 'editor-drafts') {
+    state.editorDrafts ??= {};
+    for (const [scope, fields] of Object.entries(data)) {
+      const saved = state.editorDrafts[scope] ??= {};
+      for (const [name, entry] of Object.entries(fields)) {
+        if (!saved[name] || entry.editedAt >= (saved[name].editedAt ?? 0)) saved[name] = entry;
+      }
+    }
+    return {};
+  }
   const weekDetail = week => ({
     ...week, forms: week.forms.map(f => f.state === 'Recibido' ? { ...f, approved:f.reported } : f),
     events: meetings.filter(event => event.day >= week.start_date && event.day <= week.end_date),
@@ -125,7 +159,7 @@ function update(unit, catalog, state, action, data) {
     const previous = goals[key];
     if (!coordinators.some(member => member.id === data.coordinator) ||
         Number(data.version) !== (previous?.version ?? 0) ||
-        (data.target !== '' && (!Number.isFinite(Number(data.target)) || Number(data.target) < 0))) {
+        (data.target !== '' && !decimal.test(data.target))) {
       throw Error('Revisa la meta y vuelve a cargar el mes.');
     }
     goals[key] = { target: data.target === '' ? null : Number(data.target), version: Number(data.version) + 1 };
@@ -171,6 +205,10 @@ function update(unit, catalog, state, action, data) {
   if (action === 'delete-week') {
     weeks.splice(weeks.indexOf(week), 1);
     delete history[week.id];
+    for (const form of week.forms) if (state.formLinks) delete state.formLinks[form.id];
+    for (const key of Object.keys(state.editorDrafts ?? {})) {
+      if (key.endsWith(':' + week.id)) delete state.editorDrafts[key];
+    }
     return {};
   }
   if (week.closed) throw Error('La semana está cerrada.');
@@ -180,12 +218,15 @@ function update(unit, catalog, state, action, data) {
   }
   switch (action) {
     case 'link': {
+      const token = createToken();
       form.expires = new Date(Date.now() + 7 * 86400000).toISOString();
       if (['No generado', 'Revocado'].includes(form.state)) form.state = 'Enlace generado';
       form.version++;
-      return { token: createToken() };
+      (state.formLinks ??= {})[form.id] = { token, expires:form.expires };
+      return { token };
     }
     case 'revoke':
+      if (state.formLinks) delete state.formLinks[form.id];
       form.expires = null;
       if (!['Recibido','Aprobado'].includes(form.state)) form.state = 'Revocado';
       form.version++;
@@ -196,6 +237,11 @@ function update(unit, catalog, state, action, data) {
         const row = week.forms.find(item => item.id === id);
         if (!row || row.version !== version) throw Error('La proyección cambió. Actualiza la semana.');
         for (const [key, value] of Object.entries(cells)) {
+          if (value !== '' && !decimal.test(value)) throw Error('Ingresa una cifra válida de hasta dos decimales.');
+          if (key.startsWith('ufDay:')) {
+            const day = key.slice('ufDay:'.length);
+            if (day < week.start_date || day > week.end_date) throw Error('La fecha de UF debe estar dentro de la semana.');
+          }
           if (value === '') delete row.projection[key];
           else row.projection[key] = Number(value);
         }
@@ -223,7 +269,10 @@ function update(unit, catalog, state, action, data) {
       return replaceRecord(week.tasks, { ...week.tasks.find(task => task.id === data.id), ...data });
     case 'close':
       week.closed = true;
-      for (const item of week.forms) item.expires = null;
+      for (const item of week.forms) {
+        item.expires = null;
+        if (state.formLinks) delete state.formLinks[item.id];
+      }
       history[week.id] = [{ revision: 1, close_date: data.date, reason: data.reason, snapshot: structuredClone(weekDetail(week)) }];
       return {};
     default:

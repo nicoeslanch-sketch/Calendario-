@@ -73,6 +73,62 @@ const client =
       })
     : null;
 let publicWorkspace;
+let draftTimer, draftSync;
+const savedFormDrafts = new Set(['event','member','period','new_week','minute','task','status','monthly-goal']);
+function formDraftKey(form) {
+  const name = form.dataset.form;
+  if (!savedFormDrafts.has(name)) return;
+  if (name === 'monthly-goal') return `goal:${s.goalMonth}:${form.elements.coordinator.value}`;
+  if (name === 'minute') return 'minute:' + s.week.id;
+  if (name === 'new_week') return 'new-week:' + s.period;
+  return name + ':' + (form.elements.id?.value || form.elements.minute?.value || 'new');
+}
+function draftReceipt(key) {
+  return key && publicWorkspace ? publicWorkspace.draftReceipt(key) : undefined;
+}
+function writeDraft(key, field, value) {
+  if (!publicWorkspace || !key) return;
+  publicWorkspace.queue.change(key, field, value);
+  const label = root.querySelector('[data-sync-state]');
+  if (label) label.textContent = 'Guardando borrador…';
+  scheduleDraftSync();
+}
+function scheduleDraftSync() {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(() => {
+    if (!publicWorkspace?.queue.dirty) return;
+    if (busy || draftSync) { scheduleDraftSync(); return; }
+    draftSync = publicWorkspace.flushDrafts().then(() => {
+      const label = root.querySelector('[data-sync-state]');
+      if (label) label.textContent = publicWorkspace.queue.dirty ? 'Guardando borrador…' : 'Borrador sincronizado';
+    }).catch(() => {
+      const label = root.querySelector('[data-sync-state]');
+      if (label) label.textContent = 'Borrador en este dispositivo · pendiente de sincronizar';
+      if (navigator.onLine) setTimeout(() => { if (publicWorkspace.queue.dirty) scheduleDraftSync(); }, 15000);
+    }).finally(() => { draftSync = null; });
+  }, 650);
+}
+function restoreFormDraft(form) {
+  const receipt = draftReceipt(formDraftKey(form));
+  for (const [name, entry] of Object.entries(receipt?.fields ?? {})) {
+    if (name === 'tasks') {
+      form.querySelector('#minute-tasks').innerHTML = entry.value.map(minuteTask).join('');
+      continue;
+    }
+    const el = form.elements.namedItem(name);
+    if (el && el.type !== 'hidden') el.value = entry.value ?? '';
+  }
+}
+function readMinuteTasks(form) {
+  return [...form.querySelectorAll('.minute-task')].map(row => Object.fromEntries(
+    [...row.querySelectorAll('input,select')].map(field => [field.name.replace(/^task_/,''),field.value]),
+  ));
+}
+function minuteTask(task = {}) {
+  return `<fieldset class="minute-task"><legend>Compromiso</legend><div class="fields">${field('task_title','Compromiso','text',task.title,'required minlength="2" maxlength="500"')}
+    ${select('task_coordinator','Responsable',weekForms(),task.coordinator ?? '', 'required')}${field('task_due','Plazo','date',task.due ?? s.week.end_date,'required')}
+    ${select('task_priority','Prioridad',['Baja','Media','Alta','Urgente'],task.priority ?? 'Media')}</div>${action('minute-remove-task','Quitar compromiso')}</fieldset>`;
+}
 async function publicRpc(name, args) {
   if (!configUrl || !key) throw Error('El espacio comercial público no está configurado.');
   const response = await fetch(new URL('/rest/v1/rpc/' + name, configUrl), {
@@ -102,6 +158,7 @@ function pop(title, content) {
   cleanup();
   cleanup = () => {};
   modal.innerHTML = `<div class="dialogTitle"><h2>${esc(title)}</h2><button type="button" data-dismiss aria-label="Cerrar">×</button></div>${content}`;
+  modal.querySelectorAll('form[data-form]').forEach(restoreFormDraft);
   if (!modal.open) modal.showModal();
 }
 modal.addEventListener('close', () => {
@@ -118,14 +175,14 @@ async function rpc(name, args) {
   if (error) throw new Error(error.message);
   return data;
 }
-const call = (action, data = {}) => publicWorkspace
-  ? publicWorkspace.request(action, data)
+const call = (action, data = {}, receipt) => publicWorkspace
+  ? publicWorkspace.request(action, data, receipt)
   : rpc('pdr_commercial', { p_unit: s.unit, p_action: action, p_data: data });
-const callUf = (action, data = {}) => publicWorkspace
-  ? publicWorkspace.request(action, data)
+const callUf = (action, data = {}, receipt) => publicWorkspace
+  ? publicWorkspace.request(action, data, receipt)
   : rpc('pdr_commercial_uf', { p_unit: s.unit, p_action: action, p_data: data });
-const callGoals = (action, data = {}) => publicWorkspace
-  ? publicWorkspace.request(action === 'load' ? 'monthly_goals' : 'save_goal', data)
+const callGoals = (action, data = {}, receipt) => publicWorkspace
+  ? publicWorkspace.request(action === 'load' ? 'monthly_goals' : 'save_goal', data, receipt)
   : rpc('pdr_commercial_goals', { p_unit: s.unit, p_action: action, p_data: data });
 const capture = (action, data = {}) =>
   s.publicAccess ? publicRpc('pdr_commercial_public_form', { p_token: token, p_action: action, p_data: data })
@@ -135,7 +192,23 @@ const render = () => {
     [...(drafts.get(s.week?.id) ?? [])].map(([id, change]) => [id, change.cells]),
   );
   root.innerHTML = view(s);
+  root.querySelectorAll('[data-form="monthly-goal"]').forEach(restoreFormDraft);
 };
+const projectionKey = () => 'projection:' + s.week?.id;
+function restoreProjectionDraft() {
+  if (!publicWorkspace || !s.week || s.week.closed) return;
+  const draft = new Map();
+  for (const [field, entry] of Object.entries(draftReceipt(projectionKey()).fields)) {
+    if (entry.value === null) continue;
+    const [id, key] = field.split('|');
+    const form = wf(id);
+    if (!form || String(form.projection?.[key] ?? '') === entry.value.input) continue;
+    if (!draft.has(id)) draft.set(id, { id, version:form.version, cells:{} });
+    draft.get(id).cells[key] = entry.value.input;
+  }
+  if (draft.size) drafts.set(s.week.id, draft);
+  else drafts.delete(s.week.id);
+}
 function showProjectionSection(id) {
   s.projectionSection = id;
   for (const button of root.querySelectorAll('[data-projection-section]')) {
@@ -158,9 +231,14 @@ async function saveProjection() {
   for (const form of forms) form.inert = true;
   try {
     const changes = [...draft.values()];
+    const receipt = draftReceipt(projectionKey());
+    if (receipt && changes.some(({ id,cells }) => Object.keys(cells).some(key => {
+      const edit = receipt.fields[id+'|'+key]?.value;
+      return edit && String(wf(id).projection?.[key] ?? '') !== edit.base;
+    }))) throw Error('Otro dispositivo guardó una cifra en la misma celda. Revisa y vuelve a ingresar ese valor para confirmarlo.');
     const hasDaily = changes.some(({ cells }) => Object.keys(cells).some(key => key.startsWith('ufDay:')));
-    if (hasDaily) await callUf('save', { week: s.week.id, changes });
-    else await call('projection', { week: s.week.id, changes });
+    if (hasDaily) await callUf('save', { week: s.week.id, changes }, receipt);
+    else await call('projection', { week: s.week.id, changes }, receipt);
     drafts.delete(s.week.id);
     await refresh();
   } finally {
@@ -182,6 +260,7 @@ async function refresh(weekId = s.week?.id) {
   s.data = data;
   s.reports = new Map((reports ?? []).map((report) => [report.id,report]));
   s.week = week;
+  restoreProjectionDraft();
   if (!week && ['daily', 'forms'].includes(s.projectionSection)) s.projectionSection = 'summary';
   s.monthlyGoals = goals;
   render();
@@ -235,7 +314,7 @@ function changeMonth(delta) {
 async function shareUrl(form) {
   const url = new URL('/?formulario', location.origin);
   if (s.publicAccess) url.searchParams.set('publico', '1');
-  const current = sharedForms.get(form.id);
+  const current = publicWorkspace?.savedFormLink(form.id) ?? sharedForms.get(form.id);
   if (current && Date.parse(form.expires) > Date.now() && current.expires === form.expires) {
     url.hash = current.token;
   } else {
@@ -256,6 +335,34 @@ function shareControls(form, url, expanded = false) {
       <a class="button" href="mailto:${encodeURIComponent(s.data.contacts?.[form.coordinator] ?? '')}?subject=${encodeURIComponent(subject)}&amp;body=${encodeURIComponent(message)}">Enviar por correo</a>
       <a class="button" target="_blank" rel="noopener noreferrer" href="${esc(url)}">Abrir formulario</a>
     </div><details ${expanded ? 'open' : ''}><summary>Ver formulario como coordinador</summary><iframe title="Vista previa del formulario de ${esc(form.name)}" loading="lazy" src="${esc(url.replace('#','&vista=1#'))}" style="width:100%;height:420px;border:0"></iframe></details></section>`;
+}
+function showCoordinatorPreview(host, initialId) {
+  const week = s.week ?? {
+    start_date: monday(today()), end_date: offsetDay(monday(today()),6), catalog:s.data.sources,
+    forms:coords().map(([id,name]) => ({
+      id, name, roster:s.data.roster.filter(m => m.parent === id && !['Inactivo','Finiquitado'].includes(m.status)),
+    })),
+  };
+  if (!week.forms.length) {
+    host.innerHTML = empty('Agrega un coordinador para ver su formulario.');
+    return;
+  }
+  host.innerHTML = select('preview-coordinator','Coordinador',week.forms.map(f => [f.id,f.name]),initialId ?? week.forms[0].id) +
+    '<div data-preview-entries></div>';
+  const picker = host.querySelector('select');
+  const entries = host.querySelector('[data-preview-entries]');
+  let dispose = () => {};
+  function updatePreview() {
+    const f = week.forms.find(item => item.id === picker.value);
+    dispose();
+    entries.innerHTML = `<section class="capture-context"><span>Equipo <strong>${esc(s.unit)}</strong></span><span>Coordinador <strong>${esc(f.name)}</strong></span><span>Semana <strong>${labelWeek(week)}</strong></span></section><div data-readonly-form></div>`;
+    dispose = editor(entries.querySelector('[data-readonly-form]'), {
+      ...week, roster:f.roster, rows:[], preview:true,
+    });
+  }
+  picker.addEventListener('change', updatePreview);
+  updatePreview();
+  cleanup = () => dispose();
 }
 async function handle(a, id) {
   const w = s.week;
@@ -288,7 +395,13 @@ async function handle(a, id) {
     case 'workspace-link':
       pop('Enlace de trabajo', `<p>Guarda este enlace para abrir tu espacio de edición en otro dispositivo. Compártelo solo con quien deba editarlo.</p>
         <label>Enlace de edición<input readonly data-share="workspace" value="${esc(publicWorkspace.workLink())}"></label>
-        <div class="actions">${action('copy', 'Copiar enlace', 'workspace', true)}</div>`);
+        <div class="actions">${action('copy', 'Copiar enlace', 'workspace', true)}</div>
+        <section><h3>Así verá el formulario un coordinador</h3><div data-coordinator-preview></div></section>`);
+      showCoordinatorPreview(modal.querySelector('[data-coordinator-preview]'));
+      break;
+    case 'preview-form':
+      pop('Así verá el formulario un coordinador', '<div data-coordinator-preview></div>');
+      showCoordinatorPreview(modal.querySelector('[data-coordinator-preview]'),id);
       break;
     case 'logout':
       await client.auth.signOut();
@@ -378,7 +491,7 @@ async function handle(a, id) {
     case 'event': {
       const e = a === 'event' ? s.data.events.find((e) => e.id === id) : null;
       pop(
-        e ? 'Actividad del calendario' : a === 'new-interview' ? 'Nueva entrevista' : 'Programar actividad',
+        e ? 'Editar actividad' : a === 'new-interview' ? 'Nueva entrevista' : 'Agendar y organizar',
         form(
           'event',
           (e ? `<input type="hidden" name="id" value="${esc(e.id)}">` : '') +
@@ -398,6 +511,21 @@ async function handle(a, id) {
             area('notes', 'Observaciones', e?.notes),
         ),
       );
+      break;
+    }
+    case 'event-detail': {
+      const event = s.data.events.find(item => item.id === id);
+      if (!event) break;
+      const coordinator = s.data.roster.find(member => member.id === event.coordinator)?.name;
+      const details = [
+        ['Tipo', event.kind], ['Fecha', showDay(event.day)],
+        ['Horario', event.begins.slice(0,5)+' – '+event.ends.slice(0,5)],
+        ['Coordinador', coordinator ?? 'Equipo completo'], ['Estado', event.status],
+        ['Objetivo', event.goal], ['Observaciones', event.notes],
+      ];
+      pop(event.title, '<dl class="event-details">' + details.filter(([,value]) => value)
+        .map(([label,value]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd></div>`).join('') +
+        '</dl><div class="actions">' + action('event','Editar actividad',id,true) + '</div>');
       break;
     }
     case 'link': {
@@ -472,14 +600,18 @@ async function handle(a, id) {
     }
     case 'manual': {
       const f = wf(id);
+      const key = `manual:${id}:${w.id}`;
       pop('Detalle semanal · ' + f.name, '<div id="manual"></div>');
       cleanup = editor(modal.querySelector('#manual'), {
         ...w,
         ...f,
-        rows: f.approved ?? f.reported,
+        rows: draftReceipt(key)?.fields.rows?.value ?? f.approved ?? f.reported,
+        onChange: rows => writeDraft(key, 'rows', structuredClone(rows)),
         finalLabel: 'Guardar en consolidado',
         onSave: async (rows) => {
-          await call('manual', { week: w.id, form: id, version: f.version, rows });
+          clearTimeout(draftTimer);
+          await draftSync;
+          await call('manual', { week: w.id, form: id, version: f.version, rows }, draftReceipt(key));
           modal.close();
           await refresh();
           notify('Detalle aprobado y guardado');
@@ -514,10 +646,8 @@ async function handle(a, id) {
       );
       break;
     case 'minute-add-task':
-      modal.querySelector('#minute-tasks').insertAdjacentHTML('beforeend',
-        `<fieldset class="minute-task"><legend>Compromiso</legend><div class="fields">${field('task_title','Compromiso','text','','required minlength="2" maxlength="500"')}
-        ${select('task_coordinator','Responsable',weekForms(),'', 'required')}${field('task_due','Plazo','date',w.end_date,'required')}
-        ${select('task_priority','Prioridad',['Baja','Media','Alta','Urgente'],'Media')}</div>${action('minute-remove-task','Quitar compromiso')}</fieldset>`);
+      modal.querySelector('#minute-tasks').insertAdjacentHTML('beforeend', minuteTask());
+      writeDraft('minute:' + w.id, 'tasks', readMinuteTasks(modal.querySelector('form')));
       break;
     case 'task':
       pop(
@@ -687,6 +817,7 @@ async function startCapture() {
   cleanup = editor(root.querySelector('#entries'), {
     ...data,
     auto: !preview,
+    preview,
     onSave: async (rows, final) => {
       if (preview) return;
       const r = await capture(final ? 'submit' : 'draft', { rows, version });
@@ -697,13 +828,13 @@ async function startCapture() {
       }
     },
   });
-  if (preview) root.querySelectorAll('#entries input,#entries select,#entries textarea,#entries button').forEach(el => { el.disabled = true; });
 }
 async function run(work) {
   if (busy) return;
   busy = true;
   document.body.setAttribute('aria-busy', 'true');
   try {
+    await draftSync;
     await work();
   } catch (e) {
     notify(e.message, true);
@@ -766,7 +897,9 @@ document.addEventListener('click', (event) => {
   const b = event.target.closest('button');
   if (!b) return;
   if (b.dataset.action === 'minute-remove-task') {
+    const form = b.form;
     b.closest('.minute-task').remove();
+    writeDraft(formDraftKey(form), 'tasks', readMinuteTasks(form));
     return;
   }
   if (b.hasAttribute('data-dismiss')) {
@@ -853,6 +986,13 @@ document.addEventListener('change', (e) => {
     });
 });
 document.addEventListener('input', (e) => {
+  const edited = e.target;
+  const form = edited.form;
+  if (form?.dataset.form && edited.name && edited.type !== 'hidden' && !edited.validity?.badInput) {
+    const key = formDraftKey(form);
+    if (edited.name.startsWith('task_')) writeDraft(key, 'tasks', readMinuteTasks(form));
+    else writeDraft(key, edited.name, edited.value);
+  }
   if (e.target.dataset.projectionCell) {
     const input = e.target;
     const id = input.dataset.formId ?? input.closest('[data-projection-row]').dataset.projectionRow;
@@ -860,6 +1000,10 @@ document.addEventListener('input', (e) => {
     const f = wf(id);
     const change = draft.get(id) ?? { id, version: f.version, cells: {} };
     const key = input.dataset.projectionCell;
+    if (!input.validity.badInput) {
+      const base = String(f.projection?.[key] ?? '');
+      writeDraft(projectionKey(), id+'|'+key, base === input.value ? null : { input:input.value, base });
+    }
     if (String(f.projection?.[key] ?? '') === input.value) delete change.cells[key];
     else change.cells[key] = input.value;
     if (Object.keys(change.cells).length) draft.set(id,change);
@@ -885,13 +1029,14 @@ document.addEventListener('submit', (e) => {
   if (!name) return;
   e.preventDefault();
   const p = Object.fromEntries([...new FormData(e.target)].filter(([key]) => !key.startsWith('task_')));
+  const receipt = draftReceipt(formDraftKey(e.target));
   run(async () => {
     if (name === 'move-exec' || name === 'remove-exec') {
       await changeExecutive(p, name === 'remove-exec');
       return;
     }
     if (name === 'monthly-goal') {
-      await callGoals('save', { ...p, month:s.goalMonth });
+      await callGoals('save', { ...p, month:s.goalMonth }, receipt);
       s.monthlyGoals = await callGoals('load', { month:s.goalMonth });
       render();
       notify('Meta mensual guardada.');
@@ -902,11 +1047,7 @@ document.addEventListener('submit', (e) => {
       notify('Proyección guardada.');
       return;
     }
-    if (name === 'minute') {
-      p.tasks = [...e.target.querySelectorAll('.minute-task')].map((row) =>
-        Object.fromEntries([...row.querySelectorAll('input,select')].map((field) =>
-          [field.name.replace(/^task_/,''),field.value])));
-    }
+    if (name === 'minute') p.tasks = readMinuteTasks(e.target);
     if (name === 'login') {
       if (!client) throw Error('Falta configurar la conexión a Supabase.');
       sessionStorage.setItem('pdr-selected-unit', s.unit);
@@ -960,7 +1101,8 @@ document.addEventListener('submit', (e) => {
       p.members = data.members;
       delete p.file;
     }
-    const r = await call(name, { week: s.week?.id, ...p });
+    const r = await call(name, { week: s.week?.id, ...p }, receipt);
+    if (name === 'event' && s.tab === 0) s.day = p.day;
     if (name === 'delete-week') { drafts.delete(p.week); s.selected.delete(p.week); }
     if (name === 'period') { s.period = p.month; s.goalMonth = p.month; sessionStorage.setItem(periodKey,p.month); s.selected.clear(); }
     await refresh(name === 'new_week' ? r.id : s.week?.id);
@@ -984,6 +1126,7 @@ async function start() {
     try {
       publicWorkspace = await openPublicWorkspace(s.unit, publicRpc);
       await refresh();
+      if (publicWorkspace.queue.dirty) scheduleDraftSync();
     } catch (error) {
       root.innerHTML = `<main class="access">${brand}<h1>Espacio comercial no disponible</h1><p role="alert">${esc(error.message)}</p>
         <a href="${esc(location.pathname + location.search)}">Reintentar</a><a href="/?inicio">Volver a los perfiles</a></main>`;
@@ -1004,13 +1147,14 @@ async function start() {
 }
 start();
 function refreshLiveFigures() {
-  if (!publicWorkspace || !s.data || document.hidden || modal.open || busy || drafts.size ||
-      root.querySelector('[data-unsaved-goal]') || document.activeElement?.matches('input,textarea,select') || ![1,2,3,5].includes(s.tab)) return;
+  if (!publicWorkspace || !s.data || document.hidden || modal.open || busy ||
+      document.activeElement?.matches('input,textarea,select')) return;
   run(async () => { if (await publicWorkspace.changed()) await refresh(); });
 }
-root.addEventListener('input', e => { if (e.target.closest('[data-form="monthly-goal"]')) e.target.dataset.unsavedGoal = 'true'; });
-setInterval(refreshLiveFigures, 30000);
+setInterval(refreshLiveFigures, 15000);
 window.addEventListener('focus', refreshLiveFigures);
+window.addEventListener('online', scheduleDraftSync);
+document.addEventListener('visibilitychange', () => { if (publicWorkspace?.queue.dirty) scheduleDraftSync(); });
 window.addEventListener('beforeunload', (event) => {
-  if (drafts.size) event.preventDefault();
+  if (!publicWorkspace && drafts.size) event.preventDefault();
 });
