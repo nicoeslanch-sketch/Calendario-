@@ -54,9 +54,9 @@ function shell(s, content) {
     <label class="mobile-sections">Sección comercial<select id="commercial-section">${options(tabs.map((t,i) => [String(i),t]),String(s.tab))}</select></label>
     <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.publicAccess ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
-    ${s.publicAccess ? `<div class="public-banner"><span>Dotación compartida por unidad · Planificación en tu espacio de edición</span>${action('workspace-link', 'Enlace de trabajo')}</div>` : ''}
+    ${s.publicAccess ? `<div class="public-banner"><span>Dotación compartida por unidad · Planificación en tu espacio de edición <small data-sync-state role="status"></small></span>${action('workspace-link', 'Enlace de trabajo')}</div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
-      ${s.tab === 0 ? action('new-interview', '+ Nueva entrevista', s.day, true) : ''}
+      ${s.tab === 0 ? action('new-event', 'Agendar y organizar', s.day, true) : ''}
       ${s.tab === 3 && s.week?.forms.length && !s.week.closed ? action('batch-links', 'Enviar formularios', '', true) : ''}</section>
     ${s.data.admin || useWeek || (s.publicAccess && s.tab === 5) ? `<div class="toolbar week-controls">
       ${s.publicAccess && s.tab >= 2 ? `<label>Mes comercial<select id="commercial-period"><option value="">Todas las semanas</option>${options(s.data.periods.map(p => [p.month, p.month+' · '+showDay(p.start)+' – '+showDay(p.end)]),s.period)}<option value="new">Definir mes comercial…</option></select></label>` : ''}
@@ -82,7 +82,7 @@ function calendar(s) {
     ...s.data.events.map((e) => ({
       day: e.day,
       text: e.begins.slice(0, 5) + ' ' + e.title,
-      action: 'event',
+      action: 'event-detail',
       id: e.id,
     })),
     ...s.data.deadlines.map((e) => ({ day: e.day, text: 'Compromiso · ' + e.title })),
@@ -191,10 +191,10 @@ function roster(s) {
 function projection(s) {
   const w = s.week;
   const buttons = (f) =>
-    w.closed
+    action('preview-form', 'Ver formulario', f.id) + (w.closed
       ? ''
       : action('link', 'Enviar formulario', f.id, true) + actionMenu('Más acciones',
-        action('manual', 'Editar detalle', f.id) + (f.expires ? action('revoke', 'Revocar enlace', f.id) : ''));
+        action('manual', 'Editar detalle', f.id) + (f.expires ? action('revoke', 'Revocar enlace', f.id) : '')));
   const worksheet = w ? projectionMatrix(w, s.projectionChanges) +
     (w.catalog.some((c) => !c.grouping)
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'

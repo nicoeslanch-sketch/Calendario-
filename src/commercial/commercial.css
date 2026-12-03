@@ -675,3 +675,8 @@ body.commercial {
     margin: 14px auto;
   }
 }
+.event-details { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(190px,100%),1fr)); gap: 12px; margin: 12px 0; }
+.event-details dt { font-weight: 650; color: #42596b; margin-bottom: 4px; }
+.event-details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+[data-coordinator-preview] > label { max-width: 32rem; margin: 8px 0 12px; }
+[data-sync-state]:not(:empty) { display: block; margin-top: 2px; }

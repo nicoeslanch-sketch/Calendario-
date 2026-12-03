@@ -3,7 +3,7 @@ import { esc, metrics, field, select, area, action, totals, fmt } from './model.
 const statuses = ['Gestión', 'Sin entrevistas', 'Sin ventas', 'Licencia', 'Curso', 'Vacaciones'];
 function editor(
   host,
-  { roster, catalog, rows, start_date, end_date, onSave, finalLabel = 'Enviar al jefe', auto = false },
+  { roster, catalog, rows, start_date, end_date, onSave, onChange, finalLabel = 'Enviar al jefe', auto = false, preview = false },
 ) {
   let entries = structuredClone(rows),
     timer,
@@ -50,15 +50,17 @@ function editor(
     return `${done} de ${roster.length} ejecutivos informados · ${fmt(t.real)} entrevistas realizadas · ${fmt(t.ufReal)} UF vendidas`;
   }
   function render() {
-    host.innerHTML = `<form class="capture">${roster.map((e) => `<details class="executive" ${roster.length === 1 ? 'open' : ''}><summary>${esc(e.name)} <small>${esc(e.status)}</small></summary>${entries.map((r, i) => (r.executive === e.id ? rowHtml(r, i) : '')).join('')}${action('add-row', '+ Agregar entrevista o gestión', e.id)}</details>`).join('')}
+    host.innerHTML = `<form class="capture">${roster.map((e,index) => `<details class="executive" ${roster.length === 1 || (preview && index === 0) ? 'open' : ''}><summary>${esc(e.name)} <small>${esc(e.status)}</small></summary>${entries.map((r, i) => (r.executive === e.id ? rowHtml(r, i) : '')).join('')}${action('add-row', '+ Agregar entrevista o gestión', e.id)}</details>`).join('')}
        <div class="capture-footer"><p class="summary"></p><div class="actions">${auto ? action('save-draft', 'Guardar borrador') : ''}<button class="primary" type="submit">${esc(finalLabel)}</button></div></div></form>`;
     host.querySelector('.summary').textContent = summary();
     host.append(feedback);
+    if (preview) host.querySelectorAll('input,select,textarea,button').forEach(el => { el.disabled = true; });
   }
   function changed() {
     dirty = true;
     generation++;
     msg('Cambios sin guardar');
+    onChange?.(entries);
     clearTimeout(timer);
     if (auto) timer = setTimeout(() => save(false), 1200);
   }
@@ -123,7 +125,7 @@ function editor(
       e.returnValue = '';
     }
   };
-  window.addEventListener('beforeunload', warn);
+  if (!preview) window.addEventListener('beforeunload', warn);
   render();
   return () => {
     clearTimeout(timer);
