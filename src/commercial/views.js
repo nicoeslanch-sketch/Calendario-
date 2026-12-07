@@ -21,6 +21,7 @@ import {
 import { projectionMatrix } from './projection.js';
 import { dailyUfView } from './uf-daily-view.js';
 import { monthlyGoalsView } from './monthly-goals.js';
+import { sectionKeys } from './sections.js';
 
 const tabs = [
   'Calendario',
@@ -49,11 +50,13 @@ const actionMenu = (label, buttons) => `<details class="action-menu"><summary cl
   <div class="action-menu-options">${buttons}</div></details>`;
 function shell(s, content) {
   const useWeek = s.tab >= 2 && s.tab <= 4;
+  const help = '/?ayuda&unidad=' + encodeURIComponent(s.unit) + (s.publicAccess ? '&publico=1' : '') +
+    '&seccion=' + sectionKeys[s.tab] + '#' + sectionKeys[s.tab];
   return `<div class="layout"><aside><a href="/?inicio" class="brand"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></a><div class="sideTitle">Workspace Comercial</div>
     <nav aria-label="Secciones comerciales">${tabs.map((t, i) => `<button data-tab="${i}" aria-current="${s.tab === i ? 'page' : 'false'}"><span class="nav-icon nav-${navIcons[i]}" aria-hidden="true"></span>${t}</button>`).join('')}</nav>
     <label class="mobile-sections">Sección comercial<select id="commercial-section">${options(tabs.map((t,i) => [String(i),t]),String(s.tab))}</select></label>
     <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.publicAccess ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
-    <main><header class="page-context"><span>PDR · Workspace Comercial</span><span>Gerencia Santa Clara</span></header>
+    <main><header class="page-context"><span>PDR · Workspace Comercial</span><a class="commercial-help-link" href="${esc(help)}">Ayuda</a></header>
     ${s.publicAccess ? `<div class="public-banner"><span>Dotación compartida por unidad · Planificación en tu espacio de edición <small data-sync-state role="status"></small></span>${action('workspace-link', 'Enlace de trabajo')}</div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
       ${s.tab === 0 ? action('new-event', 'Agendar y organizar', s.day, true) : ''}
