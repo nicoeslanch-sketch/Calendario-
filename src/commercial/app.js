@@ -23,6 +23,7 @@ import {
   empty,
 } from './model.js';
 import { view, tr } from './views.js';
+import { sectionKeys } from './sections.js';
 import { editor } from './editor.js';
 import { belongsToPeriod, openPublicWorkspace } from './public-workspace.js';
 import { reportComposer } from './weekly-mail.js';
@@ -45,7 +46,7 @@ const s = {
   week: null,
   day: today(),
   mode: 'Mes',
-  tab: params.get('seccion') === 'dotacion' ? 1 : 0,
+  tab: Math.max(0,sectionKeys.indexOf(params.get('seccion'))),
   projectionSection: 'summary',
   search: '',
   showInactive: false,

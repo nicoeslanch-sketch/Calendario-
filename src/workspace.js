@@ -137,7 +137,7 @@ function loginView() {
 }
 function portalView() {
   return `<div class="portal"><aside><a href="/?inicio" class="portal-brand"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></a>
-    <nav aria-label="Inicio"><a href="/" aria-current="page">Inicio</a><button type="button" data-action="portal-help">Ayuda</button></nav>
+    <nav aria-label="Inicio"><a href="/" aria-current="page">Inicio</a><a href="/?ayuda">Ayuda</a></nav>
     <small>Gerencia Santa Clara</small></aside><main>
     ${state.error ? `<div class="error-banner" role="alert">${esc(state.error)} <button data-action="reload">Reintentar</button></div>` : ''}
     ${state.loading ? '<p role="status">Preparando tu espacio…</p>' : loginView()}</main></div>`;
@@ -277,10 +277,6 @@ root.addEventListener('click', async (event) => {
   const target = event.target.closest('button');
   if (!target || state.busy) return;
   try {
-    if (target.dataset.action === 'portal-help') {
-      toast('Elige tu perfil del calendario o tu unidad comercial. Las jefaturas ingresan con su correo de trabajo.');
-      return;
-    }
     if (target.dataset.profile) {
       const p = person(target.dataset.profile);
       if (state.modal === 'minute') rememberDraft();

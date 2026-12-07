@@ -680,3 +680,4 @@ body.commercial {
 .event-details dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 [data-coordinator-preview] > label { max-width: 32rem; margin: 8px 0 12px; }
 [data-sync-state]:not(:empty) { display: block; margin-top: 2px; }
+.commercial .commercial-help-link{font-weight:700;text-decoration:underline;text-underline-offset:.2em}
