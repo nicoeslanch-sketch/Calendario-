@@ -156,6 +156,13 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await agendaPeer.close();
     await page.getByRole('button', {name:'Mi dotación'}).click();
     await expect(page.getByText('Coordinación cuatro', {exact:true})).toBeVisible();
+    const search = page.getByLabel('Buscar integrante');
+    await search.pressSequentially('Cod');
+    await search.press('ArrowLeft');
+    await search.pressSequentially('or');
+    await expect(search).toHaveValue('Coord');
+    await expect(page.getByText('Coordinación cuatro', {exact:true})).toBeVisible();
+    await search.fill('');
     async function exportRoster(option) {
       await expect(page.locator('summary').filter({hasText:'Más acciones'})).toHaveCount(0);
       const [download] = await Promise.all([
@@ -216,6 +223,11 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Hasta (inclusive)').fill('2026-12-06');
     await page.getByRole('button',{name:'Guardar mes comercial'}).click();
     await expect(page.locator('#commercial-period')).toHaveValue('2026-12');
+    await page.getByText('Gestionar fechas',{exact:true}).click();
+    await page.getByRole('button',{name:'Editar fechas del mes'}).click();
+    await page.getByRole('dialog').getByLabel('Desde').fill('2026-11-04');
+    await page.getByRole('button',{name:'Guardar fechas'}).click();
+    await expect(page.locator('#commercial-period option:checked')).toContainText('04/11/2026');
     await page.locator('#week').selectOption('new');
     await page.getByRole('dialog').getByRole('button',{name:'Cancelar'}).click();
     await expect(page.locator('#week')).toHaveValue('');
@@ -224,6 +236,15 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByLabel('Término',{exact:true}).fill('2026-12-06');
     await page.getByRole('dialog').getByRole('button',{name:'Crear semana'}).click();
     await expect(page.getByRole('rowheader', { name:'Coordinación cuatro',exact:true }).first()).toBeVisible();
+    const dayPicker = page.getByLabel('Completar proyección');
+    await dayPicker.selectOption({index:1});
+    await page.locator('[data-plan-day] [data-metric="ufPlan"]').first().fill('10.25');
+    await dayPicker.selectOption({index:2});
+    await page.locator('[data-plan-day] [data-metric="ufPlan"]').first().fill('3.5');
+    await dayPicker.selectOption('');
+    await expect(page.locator('[data-plan-day] [data-metric="ufPlan"]').first()).toHaveAttribute('placeholder','13.75');
+    await page.getByRole('button',{name:'Guardar proyección', exact:true}).click();
+    await expect(page.getByText('Proyección guardada.')).toBeVisible();
     await page.getByRole('button', {name:'UF por día',exact:true}).click();
     await expect(page.getByRole('heading', {name:'UF por día'})).toBeVisible();
     await expect(page.locator('[data-uf-dated-total]')).toHaveText('—');
@@ -312,6 +333,11 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByRole('button',{name:'Eliminar semana y reporte',exact:true}).click();
     await page.getByRole('button',{name:'Sí, eliminar semana y reporte'}).click();
     await expect(page.getByRole('button',{name:'Eliminar semana y reporte',exact:true})).toHaveCount(0);
+    await page.locator('#commercial-period').selectOption('2026-12');
+    await page.getByText('Gestionar fechas',{exact:true}).click();
+    await page.getByRole('button',{name:'Eliminar mes comercial',exact:true}).click();
+    await page.getByRole('button',{name:'Sí, eliminar el mes y sus semanas'}).click();
+    await expect(page.locator('#commercial-period option[value="2026-12"]')).toHaveCount(0);
     const deletedForm = await mobile.newPage();
     await deletedForm.goto(publicFormLink);
     await expect(deletedForm.getByRole('heading',{name:'Formulario no disponible'})).toBeVisible();

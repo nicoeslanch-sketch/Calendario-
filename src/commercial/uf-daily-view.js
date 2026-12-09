@@ -48,6 +48,11 @@ function updateDailyUf(form, week, changes) {
     row.querySelector('[data-uf-total]').textContent = fmt(total);
     row.querySelector('[data-uf-accumulated]').textContent = fmt(accumulated);
     for (const input of row.querySelectorAll('[data-uf-day-index]')) {
+      if (input !== document.activeElement) {
+        const id = input.dataset.formId;
+        const key = input.dataset.projectionCell;
+        input.value = changes[id]?.[key] ?? week.forms[Number(input.dataset.ufDayIndex)].projection?.[key] ?? '';
+      }
       input.placeholder = fmt(summary.coordinatorUfs[Number(input.dataset.ufDayIndex)].approved.get(row.dataset.ufDay));
     }
   }

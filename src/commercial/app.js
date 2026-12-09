@@ -22,7 +22,7 @@ import {
   table,
   empty,
 } from './model.js';
-import { view, tr } from './views.js';
+import { view, tr, roster } from './views.js';
 import { sectionKeys } from './sections.js';
 import { editor } from './editor.js';
 import { belongsToPeriod, openPublicWorkspace } from './public-workspace.js';
@@ -373,6 +373,24 @@ async function handle(a, id) {
       const { roster } = await call('load');
       const { downloadRoster } = await import('./roster-export.js');
       await downloadRoster(s.unit, roster, today());
+      break;
+    }
+    case 'edit-period':
+    case 'edit-week': {
+      const month = a === 'edit-period';
+      const item = month ? s.data.periods.find(p => p.month === id) : s.data.weeks.find(w => w.id === id);
+      if (!item) break;
+      pop(month ? 'Editar fechas del mes ' + id : 'Editar fechas de la semana', form(a,
+        field(month ? 'month' : 'week', '', 'hidden', id) +
+        field('start','Desde','date',month ? item.start : item.start_date,'required') +
+        field('end','Hasta (inclusive)','date',month ? item.end : item.end_date,'required'), 'Guardar fechas'));
+      break;
+    }
+    case 'delete-period': {
+      const count = s.data.weeks.length;
+      pop('Eliminar mes comercial',form(a, field('month','','hidden',id) +
+        `<p class="wide">¿Eliminar el mes ${esc(id)} de ${esc(s.unit)} con sus ${count} semanas y sus metas? Se eliminarán también sus proyecciones, formularios, minutas, compromisos y reportes. Esta acción es definitiva.</p>`,'Sí, eliminar el mes y sus semanas'));
+      modal.querySelector('[data-dismiss]')?.focus();
       break;
     }
     case 'delete-week': {
@@ -923,6 +941,12 @@ document.addEventListener('click', (event) => {
 });
 document.addEventListener('change', (e) => {
   const el = e.target;
+  if (el.id === 'plan-day') {
+    s.planDay = el.value;
+    render();
+    root.querySelector('#plan-day').focus();
+    return;
+  }
   if (el.id === 'commercial-period') {
     if (el.value === 'new') { el.value=s.period; run(() => handle('period')); }
     else run(async () => {
@@ -1001,12 +1025,15 @@ document.addEventListener('input', (e) => {
     const f = wf(id);
     const change = draft.get(id) ?? { id, version: f.version, cells: {} };
     const key = input.dataset.projectionCell;
-    if (!input.validity.badInput) {
-      const base = String(f.projection?.[key] ?? '');
-      writeDraft(projectionKey(), id+'|'+key, base === input.value ? null : { input:input.value, base });
+    function setCell(metric,value) {
+      const base = String(f.projection?.[metric] ?? '');
+      if (!input.validity.badInput) writeDraft(projectionKey(), id+'|'+metric, base === value ? null : { input:value, base });
+      if (base === value) delete change.cells[metric];
+      else change.cells[metric] = value;
     }
-    if (String(f.projection?.[key] ?? '') === input.value) delete change.cells[key];
-    else change.cells[key] = input.value;
+    setCell(key,input.value);
+    const weeklyMetric = key.startsWith('ufDay:') ? 'ufReal' : key.startsWith('day:') ? key.slice(15) : '';
+    if (weeklyMetric && !input.validity.badInput && (change.cells[weeklyMetric] ?? f.projection?.[weeklyMetric]) != null) setCell(weeklyMetric,'');
     if (Object.keys(change.cells).length) draft.set(id,change);
     else draft.delete(id);
     if (draft.size) drafts.set(s.week.id,draft);
@@ -1020,9 +1047,10 @@ document.addEventListener('input', (e) => {
     }
   }
   if (e.target.id === 'search') {
-    s.search = e.target.value.toLocaleLowerCase();
-    render();
-    root.querySelector('#search').focus();
+    s.search = e.target.value;
+    const template = document.createElement('template');
+    template.innerHTML = roster(s);
+    root.querySelector('[data-roster-results]').replaceWith(template.content.querySelector('[data-roster-results]'));
   }
 });
 document.addEventListener('submit', (e) => {
@@ -1102,9 +1130,16 @@ document.addEventListener('submit', (e) => {
       p.members = data.members;
       delete p.file;
     }
+    if (publicWorkspace && ['edit-week','delete-week','delete-period'].includes(name)) await publicWorkspace.flushDrafts();
     const r = await call(name, { week: s.week?.id, ...p }, receipt);
     if (name === 'event' && s.tab === 0) s.day = p.day;
     if (name === 'delete-week') { drafts.delete(p.week); s.selected.delete(p.week); }
+    if (name === 'delete-period') {
+      for (const week of s.data.weeks) drafts.delete(week.id);
+      s.period = '';
+      sessionStorage.removeItem(periodKey);
+      s.selected.clear();
+    }
     if (name === 'period') { s.period = p.month; s.goalMonth = p.month; sessionStorage.setItem(periodKey,p.month); s.selected.clear(); }
     await refresh(name === 'new_week' ? r.id : s.week?.id);
     modal.close();

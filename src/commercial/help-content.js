@@ -42,7 +42,7 @@ export const chapters = [
     steps: [
       'Abre <strong>Mes comercial → Definir mes comercial</strong>. Elige el mes y las fechas que cubre.',
       'En <strong>Semana</strong>, elige <strong>+ Crear semana…</strong>. Confirma las fechas y guarda.',
-      'Registra los valores en <strong>Proyección</strong> o <strong>UF por día</strong> y pulsa el botón de guardar de esa vista. En <strong>Metas mensuales</strong> puedes fijar la meta de cada coordinador y revisar cuánto ha acumulado.',
+      'En <strong>Completar proyección</strong>, elige el total semanal o un día. Al editar una cifra diaria se actualiza su total semanal. Guarda los cambios. Para corregir o eliminar el período seleccionado, abre <strong>Gestionar fechas</strong>. En <strong>Metas mensuales</strong> puedes revisar cuánto lleva cada coordinador.',
     ],
     example: 'Si el mes comercial de diciembre va del 7 de diciembre al 3 de enero, crea sus semanas dentro de ese rango. Una venta del 2 de enero puede contar para diciembre comercial.',
     image: ['proyeccion', 'Vista de UF por día con selectores de mes y semana, y totales por coordinador.'],

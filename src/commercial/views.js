@@ -69,6 +69,9 @@ function shell(s, content) {
       </select></label>` : ''}
       ${s.data.admin ? `<label>Equipo <select id="unit">${options(Object.keys(UNITS),s.unit)}</select></label>` : ''}
       ${useWeek && s.week ? badge(s.week.closed?'Cerrada':'Abierta') : ''}
+      ${s.publicAccess && [2,5].includes(s.tab) && (s.period || (s.week && useWeek)) ? actionMenu('Gestionar fechas',
+        (s.period ? action('edit-period','Editar fechas del mes',s.period) + action('delete-period','Eliminar mes comercial',s.period) : '') +
+        (useWeek && s.week ? action('edit-week','Editar fechas de la semana',s.week.id) + action('delete-week','Eliminar semana',s.week.id) : '')) : ''}
     </div>` : ''}
     ${content}</main></div>`;
 }
@@ -143,7 +146,7 @@ function roster(s) {
       !m.parent && (displayed.includes(m) || displayed.some(e => e.parent === m.id)) &&
       (!s.search ||
         [m, ...displayed.filter((e) => e.parent === m.id)].some((e) =>
-          e.name.toLocaleLowerCase().includes(s.search),
+          e.name.toLocaleLowerCase().includes(s.search.toLocaleLowerCase()),
         )),
   );
   return (
@@ -163,7 +166,7 @@ function roster(s) {
     `<div class="toolbar roster-controls"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label>
       <label><input id="roster-inactive" type="checkbox" ${s.showInactive ? 'checked' : ''}> Mostrar inactivos</label></div>` +
     (cs.length > 1 && es.length ? '<p class="roster-drag-help">Arrastra la fila de un ejecutivo hasta el nombre de otro coordinador.</p>' : '') +
-    (list.length
+    '<div data-roster-results>' + (list.length
       ? '<div class="roster-register"><div class="roster-head"><span>Coordinador</span><span>Ejecutivos</span><span>Estado</span></div>' + list
           .map(
             (c) =>
@@ -188,7 +191,7 @@ function roster(s) {
               )}</details>`,
           )
           .join('') + '</div>'
-      : empty(s.showInactive ? 'No hay integrantes fuera de actividad para este filtro.' : 'No hay integrantes activos para este filtro.'))
+      : empty(s.showInactive ? 'No hay integrantes fuera de actividad para este filtro.' : 'No hay integrantes activos para este filtro.')) + '</div>'
   );
 }
 function projection(s) {
@@ -198,7 +201,14 @@ function projection(s) {
       ? ''
       : action('link', 'Enviar formulario', f.id, true) + actionMenu('Más acciones',
         action('manual', 'Editar detalle', f.id) + (f.expires ? action('revoke', 'Revocar enlace', f.id) : '')));
-  const worksheet = w ? projectionMatrix(w, s.projectionChanges) +
+  const dates = [];
+  if (w && s.publicAccess) {
+    for (let day = w.start_date; day <= w.end_date; day = offsetDay(day,1)) dates.push([day, 'Diario · ' + showDay(day)]);
+  }
+  const planDay = dates.some(([day]) => day === s.planDay) ? s.planDay : '';
+  const detail = dates.length ? `<div class="toolbar"><label>Completar proyección<select id="plan-day"><option value="">Semanal · toda la semana</option>${options(dates,planDay)}</select></label></div>
+    <p class="hint">Puedes ingresar el total semanal o completar cada día. Al editar un día, la cifra semanal de ese coordinador y columna pasa a ser la suma diaria.</p>` : '';
+  const worksheet = w ? detail + projectionMatrix(w, s.projectionChanges,planDay) +
     (w.catalog.some((c) => !c.grouping)
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'
       : '') : empty('Elige «Crear semana» en el selector de Semana.');
@@ -325,7 +335,7 @@ function history(s) {
             fmt(report?.interviews),
             fmt(report?.ufReal),
             completion == null ? '—' : fmt(completion)+' %',
-            action('history', 'Ver cierres', w.id) + (s.publicAccess ? action('delete-week', 'Eliminar semana y reporte', w.id) : ''),
+            action('history', 'Ver cierres', w.id) + (s.publicAccess ? action('edit-week','Editar fechas de la semana',w.id) + action('delete-week', 'Eliminar semana y reporte', w.id) : ''),
           ]);
         })
         .join(''),
@@ -349,4 +359,4 @@ function view(s) {
   );
 }
 
-export { view, tr };
+export { view, tr, roster };
