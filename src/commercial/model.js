@@ -38,19 +38,30 @@ const approved = (w) => w.forms.flatMap((f) => f.approved ?? []);
 function projectionRow(form, catalog, changes = {}) {
   const manual = { ...form.projection, ...changes };
   const rows = form.approved ?? [];
+  function weeklyValue(metric, records) {
+    if (manual[metric] != null && manual[metric] !== '') return Number(manual[metric]);
+    const byDate = new Map();
+    const field = metric.includes(':') ? metric.split(':')[1] : metric;
+    for (const row of records) {
+      if (row[field] != null && row[field] !== '') byDate.set(row.day, sumCells([byDate.get(row.day),row[field]]));
+    }
+    for (const [key,value] of Object.entries(manual)) {
+      if (key.startsWith('day:') && key.slice(15) === metric && value != null && value !== '') byDate.set(key.slice(4,14),Number(value));
+    }
+    return sumCells([...byDate.values()]);
+  }
   const cells = Object.fromEntries(GROUPS.flatMap((group) => {
-    const subtotal = totals(rows.filter((r) => catalog.find((s) => s.name === r.source)?.grouping === group));
+    const records = rows.filter((r) => catalog.find((s) => s.name === r.source)?.grouping === group);
     return ['p', 'r'].map((kind) => {
       const key = `${group}:${kind}`;
-      return [key, manual[key] === '' ? subtotal[kind] : manual[key] ?? subtotal[kind]];
+      return [key, weeklyValue(key, records)];
     });
   }));
   const ungrouped = totals(rows.filter((row) => !catalog.find((s) => s.name === row.source)?.grouping));
-  const derived = totals(rows);
   for (const kind of ['p', 'r']) {
     cells[kind] = sumCells([...GROUPS.map((group) => cells[`${group}:${kind}`]), ungrouped[kind]]);
   }
-  cells.ufPlan = manual.ufPlan === '' ? derived.ufPlan : manual.ufPlan ?? derived.ufPlan;
+  cells.ufPlan = weeklyValue('ufPlan', rows);
   cells.ufReal = manual.ufReal != null && manual.ufReal !== '' ? manual.ufReal : dailyUfForForm(form, changes).total;
   cells.smad = manual.smad === '' ? null : manual.smad ?? null;
   return cells;

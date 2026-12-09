@@ -118,6 +118,20 @@ function saveMember(roster, data) {
   return replaceRecord(roster, { id: data.id, name, status, parent, effective: data.effective });
 }
 
+function removeWeek(state, week) {
+  state.weeks.splice(state.weeks.indexOf(week), 1);
+  delete state.history[week.id];
+  for (const form of week.forms) if (state.formLinks) delete state.formLinks[form.id];
+  for (const key of Object.keys(state.editorDrafts ?? {})) {
+    if (key.endsWith(':' + week.id)) delete state.editorDrafts[key];
+  }
+}
+
+function validRange(start, end) {
+  return [start,end].every(day => /^\d{4}-\d{2}-\d{2}$/.test(day) &&
+    Number.isFinite(Date.parse(day)) && new Date(day).toISOString().startsWith(day)) && start <= end;
+}
+
 function update(unit, catalog, state, action, data) {
   const { roster, meetings, weeks, history, goals } = state;
   if (action === 'editor-drafts') {
@@ -165,11 +179,26 @@ function update(unit, catalog, state, action, data) {
     goals[key] = { target: data.target === '' ? null : Number(data.target), version: Number(data.version) + 1 };
     return { saved: true };
   }
-  if (action === 'period') {
+  if (action === 'delete-period') {
+    const period = state.periods?.find(p => p.month === data.month);
+    if (!period) throw Error('Mes comercial no disponible.');
+    for (const week of weeks.filter(w => belongsToPeriod(w, period))) removeWeek(state, week);
+    state.periods = state.periods.filter(p => p !== period);
+    for (const key of Object.keys(goals)) if (key.startsWith(period.month + ':')) delete goals[key];
+    for (const key of Object.keys(state.editorDrafts ?? {})) {
+      if (key === 'new-week:' + period.month || key.startsWith('goal:' + period.month + ':')) delete state.editorDrafts[key];
+    }
+    return {};
+  }
+  if (action === 'period' || action === 'edit-period') {
     state.periods ??= [];
-    if (!/^\d{4}-\d{2}$/.test(data.month) || !data.start || data.end < data.start ||
-        state.periods.some(p => p.month === data.month || (data.start < p.end && data.end > p.start))) throw Error('Revisa el mes y las fechas. Ya existe un período coincidente.');
-    state.periods.push({ month:data.month, start:data.start, end:data.end });
+    const existing = action === 'edit-period' && state.periods.find(p => p.month === data.month);
+    if (action === 'edit-period' && !existing) throw Error('Mes comercial no disponible.');
+    if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(data.month) || !validRange(data.start,data.end) ||
+        state.periods.some(p => p !== existing && (p.month === data.month || (data.start < p.end && data.end > p.start)))) throw Error('Revisa el mes y las fechas del período.');
+    if (existing && weeks.some(w => belongsToPeriod(w,existing) && (w.start_date < data.start || w.end_date > data.end))) throw Error('Las semanas del mes deben quedar dentro del período. Ajusta primero sus fechas.');
+    if (existing) Object.assign(existing, { start:data.start, end:data.end });
+    else state.periods.push({ month:data.month, start:data.start, end:data.end });
     return {};
   }
   if (action === 'member') {
@@ -203,11 +232,28 @@ function update(unit, catalog, state, action, data) {
   if (action === 'week') return weekDetail(week);
   if (action === 'history') return history[week.id] ?? [];
   if (action === 'delete-week') {
-    weeks.splice(weeks.indexOf(week), 1);
-    delete history[week.id];
-    for (const form of week.forms) if (state.formLinks) delete state.formLinks[form.id];
-    for (const key of Object.keys(state.editorDrafts ?? {})) {
-      if (key.endsWith(':' + week.id)) delete state.editorDrafts[key];
+    removeWeek(state,week);
+    return {};
+  }
+  if (action === 'edit-week') {
+    const period = state.periods?.find(p => belongsToPeriod(week,p));
+    if (!validRange(data.start,data.end) || data.end > offsetDay(data.start,90) ||
+        (period && (data.start < period.start || data.end > period.end)) ||
+        weeks.some(w => w !== week && w.start_date <= data.end && w.end_date >= data.start)) throw Error('Revisa que las fechas estén dentro del mes y no coincidan con otra semana.');
+    const days = week.forms.flatMap(f => [
+      ...[...(f.approved ?? []), ...(f.reported ?? [])].map(row => row.day),
+      ...Object.keys(f.projection ?? {}).filter(k => /^(ufDay|day):/.test(k)).map(k => k.split(':')[1]),
+    ]).concat(week.minutes.map(m => m.day ?? m.date));
+    for (const [key,entry] of Object.entries(state.editorDrafts?.['projection:' + week.id] ?? {})) {
+      const match = /\|(?:ufDay|day):(\d{4}-\d{2}-\d{2})/.exec(key);
+      if (match && entry.value?.input) days.push(match[1]);
+    }
+    if (days.some(day => day && (day < data.start || day > data.end))) throw Error('Hay registros fuera de las nuevas fechas. Elige un rango que los incluya.');
+    Object.assign(week, { start_date:data.start, end_date:data.end });
+    if (week.closed) {
+      const revisions = history[week.id] ??= [];
+      revisions.unshift({ revision:(revisions[0]?.revision ?? 0) + 1, close_date:revisions[0]?.close_date ?? data.end,
+        reason:'Corrección de fechas de la semana', snapshot:structuredClone(weekDetail(week)) });
     }
     return {};
   }
@@ -238,8 +284,8 @@ function update(unit, catalog, state, action, data) {
         if (!row || row.version !== version) throw Error('La proyección cambió. Actualiza la semana.');
         for (const [key, value] of Object.entries(cells)) {
           if (value !== '' && !decimal.test(value)) throw Error('Ingresa una cifra válida de hasta dos decimales.');
-          if (key.startsWith('ufDay:')) {
-            const day = key.slice('ufDay:'.length);
+          if (key.startsWith('ufDay:') || key.startsWith('day:')) {
+            const day = key.split(':')[1];
             if (day < week.start_date || day > week.end_date) throw Error('La fecha de UF debe estar dentro de la semana.');
           }
           if (value === '') delete row.projection[key];
@@ -283,4 +329,4 @@ function update(unit, catalog, state, action, data) {
 export function belongsToPeriod(week, period) {
   return week.month ? week.month === period.month : week.start_date >= period.start && week.end_date <= period.end;
 }
-export { openPublicWorkspace };
+export { openPublicWorkspace, update };
