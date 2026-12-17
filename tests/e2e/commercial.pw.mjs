@@ -126,6 +126,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
       ('MATRIX',gen_random_uuid(),'Coordinación de Matrix',null,date '2026-11-30'),
       ('PIONEROS',gen_random_uuid(),'Coordinación de Pioneros',null,date '2026-11-30');`);
     await db.exec(await readFile(new URL('../../supabase/migrations/20261202122648_shared_unit_roster.sql', import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../../supabase/migrations/20261217161233_shared_roster_display_status.sql', import.meta.url),'utf8'));
     await setup(page.context());
     await setup(mobile);
     await page.goto('/');
@@ -201,6 +202,13 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     expect(currentRoster.getCell('G'+changed).value).toBe('Coordinación tres');
     expect(currentRoster.getCell('A'+changed).value).toBeNull();
     expect(currentRoster.getCell('K2').result).toBe(1);
+    const rosterPeer = await browser.newContext();
+    await setup(rosterPeer);
+    const independentRoster = await rosterPeer.newPage();
+    await independentRoster.goto(baseURL+'/?unidad=OLIMPO&publico=1&seccion=dotacion');
+    await independentRoster.getByLabel('Mostrar inactivos').check();
+    await expect(independentRoster.getByRole('row').filter({hasText:'Ejecutivo de Coordinación tres'})).toContainText('Curso');
+    await rosterPeer.close();
     expect(rows).not.toContain('Coordinación de Matrix');
     expect(rows).not.toContain('Coordinación de Pioneros');
     const independent = await mobile.newPage();
