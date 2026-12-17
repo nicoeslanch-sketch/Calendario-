@@ -1,0 +1,95 @@
+import { UNITS, cards, esc, fmt, options, ratio, showDay, table, today, labelWeek } from './model.js';
+import { indicators, monthOf, pct, currentMonth } from './insights.js';
+import { readTeam } from './public-workspace.js';
+import { mountChat } from './chat.js';
+import { sumUf } from './uf-daily.js';
+import './commercial.css';
+import './team.css';
+
+const root=document.querySelector('#app');
+document.body.classList.add('commercial');
+document.title='Gerencia · Santa Clara';
+let teams=[], month='', range='', confirmed=false, loading=false;
+async function rpc(name,args) {
+  const response=await fetch(new URL('/rest/v1/rpc/'+name,import.meta.env.VITE_SUPABASE_URL),{
+    method:'POST',headers:{apikey:import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY,'Content-Type':'application/json'},
+    body:JSON.stringify(args),signal:AbortSignal.timeout(20000),
+  });
+  if(!response.ok) throw Error('Sin conexión con la unidad.');
+  return response.json();
+}
+const load=()=>Promise.all(Object.keys(UNITS).map(unit=>readTeam(unit,rpc)));
+const row=values=>'<tr>'+values.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
+const rangeKey=w=>w.start_date+'/'+w.end_date;
+const scope=t=>range?{week:t.weeks.find(w=>rangeKey(w)===range && monthOf(t,w)===month)?.id||'missing',confirmed}:{month,confirmed};
+function unitDetail(t,m) {
+  const period=t.periods.find(p=>p.month===month);
+  const leaders=new Map(t.roster.filter(e=>!e.parent && e.status==='Activo').map(e=>[e.id,e.name]));
+  for(const i of m.items) leaders.set(i.f.coordinator,i.f.name);
+  return `<details class="group" data-key="${t.unit}"><summary>${t.unit} · ${UNITS[t.unit]} · ${fmt(m.uf)} UF · ${fmt(m.real)} entrevistas</summary>
+    <div class="sectionhead"><p>${period?showDay(period.start)+' – '+showDay(period.end):'Sin mes definido'} · ${m.received.length} por revisar · ${m.pending.length} sin respuesta${m.manual?' · Hay ajustes manuales':''}</p>
+    <a href="/?unidad=${t.unit}&amp;publico=1&amp;mes=${esc(month)}&amp;seccion=proyeccion${range?'&amp;semana='+esc(scope(t).week):''}">Gestionar unidad →</a></div>
+    ${[...leaders].map(([id,name])=>{
+      const filter={...scope(t),coordinator:id};
+      const c=indicators(t,filter);
+      const people=new Map((c.items.length?c.items.flatMap(i=>i.f.roster):t.roster.filter(e=>e.parent===id && e.status==='Activo')).map(e=>[e.id,e.name]));
+      return `<details class="group" data-key="${esc(t.unit+id)}"><summary>${esc(name)} · ${fmt(c.uf)} UF · ${fmt(c.real)} entrevistas · ${pct(c.closing)} cierre</summary>
+        <p>Meta UF · ${fmt(c.target)} &nbsp; Avance · ${pct(c.attainment)} &nbsp; Compromisos · ${c.done}/${c.tasks}</p>
+        ${table(['Ejecutivo','Entrevistas / plan','Ventas','Cierre','UF informadas'],[...people].map(([executive,person])=>{
+          const e=indicators(t,{...filter,executive});
+          return row([person,fmt(e.real)+' / '+fmt(e.plan),fmt(e.sales),pct(e.closing),fmt(e.uf)]);
+        }).join(''))}
+        <small>Las UF por ejecutivo provienen de formularios. Los ajustes de jefatura quedan en el total del coordinador.</small></details>`;
+    }).join('')}</details>`;
+}
+function render(){
+  const expanded=new Set([...root.querySelectorAll('details[open]')].map(x=>x.dataset.key));
+  const months=new Set([today().slice(0,7),...teams.flatMap(t=>[...t.periods.map(p=>p.month),...t.weeks.map(w=>monthOf(t,w))])]);
+  if(!month) month=teams.map(t=>currentMonth(t)).find((m,i)=>teams[i].periods.some(p=>p.month===m))||today().slice(0,7);
+  const weeks=new Map(teams.flatMap(t=>t.weeks.filter(w=>monthOf(t,w)===month).map(w=>[rangeKey(w),labelWeek(w)])));
+  if(!weeks.has(range)) range='';
+  const all=teams.map(t=>indicators(t,scope(t)));
+  const sum=k=>sumUf(all.map(m=>m[k]));
+  const uf=sum('uf'), active=sum('active');
+  const complete=all.every(m=>m.target!=null);
+  const close=all.some(m=>m.items.some(i=>i.missingSales))?null:ratio(sum('sales'),sum('real'));
+  const periods=new Set(teams.map(t=>t.periods.find(p=>p.month===month)).map(p=>p?.start+'/'+p?.end));
+  root.innerHTML=`<main class="management"><header class="page-context"><a href="/?inicio">← Perfiles</a><span>Santa Clara · Actualizado ${new Date().toLocaleTimeString('es-CL')}</span></header>
+    <div class="page-title"><div><h1>Visión general</h1><p>Gerencia comercial · Pioneros, Matrix y Olimpo</p></div></div>
+    <div class="toolbar"><label>Mes comercial<select id="month">${options([...months].sort().reverse(),month)}</select></label>
+    <label>Semana<select id="range"><option value="">Mes completo</option>${options([...weeks].sort(),range)}</select></label>
+    <label>Datos<select id="confirmed">${options([['all','Con recibidos'],['yes','Aprobados y ajustes']],confirmed?'yes':'all')}</select></label></div>
+    ${periods.size>1?'<p class="notice">Las fechas comerciales difieren entre unidades. Revisa cada rango antes de comparar.</p>':''}
+    ${cards([['UF acumuladas',fmt(uf)],['Avance de meta',complete?pct(ratio(uf,sum('target'))):'Meta parcial'],['Entrevistas / plan',fmt(sum('real'))+' / '+fmt(sum('plan'))],['Cierre',pct(close)],['UF por activo',fmt(active&&uf!=null?uf/active:null)],['Compromisos',pct(ratio(sum('done'),sum('tasks')))]])}
+    <p>${sum('received')} formularios por revisar · ${sum('pending')} sin respuesta · ${confirmed?'Solo aprobados y ajustes':'Incluye resultados preliminares'}.</p>
+    ${table(['Unidad','UF / meta','Avance','Entrevistas / plan','Ventas','Cierre','UF por activo','Compromisos'],all.map((m,i)=>row([teams[i].unit,fmt(m.uf)+' / '+fmt(m.target),pct(m.attainment),fmt(m.real)+' / '+fmt(m.plan),fmt(m.sales),pct(m.closing),fmt(m.productivity),m.done+' / '+m.tasks])).join(''))}
+    <small>— indica dato faltante o cálculo sin base. Cierre = ventas / entrevistas realizadas. La productividad usa ejecutivos activos únicos del período. Se excluyen tareas canceladas.</small>
+    <h2>Detalle por jefatura</h2>${teams.map((t,i)=>unitDetail(t,all[i])).join('')}<div role="status" id="sync"></div></main>`;
+  for(const d of root.querySelectorAll('details')) d.open=expanded.has(d.dataset.key);
+}
+root.addEventListener('change',({target})=>{
+  if(target.id==='month'){month=target.value;range='';}
+  if(target.id==='range') range=target.value;
+  if(target.id==='confirmed') confirmed=target.value==='yes';
+  render();
+  document.getElementById(target.id)?.focus();
+});
+async function refresh(){
+  if(loading || document.hidden) return;
+  loading=true;
+  try{
+    const fresh=await load();
+    if(JSON.stringify(fresh)!==JSON.stringify(teams)||document.querySelector('#sync')?.textContent) {
+      teams=fresh;
+      render();
+    }
+  } catch {
+    if(!teams.length) root.innerHTML='<main class="access">No se pudieron consultar las tres unidades. <a href="/?gerencia">Reintentar</a></main>';
+    else document.querySelector('#sync').textContent='Datos sin actualizar. Reintentando…';
+  } finally {loading=false;}
+}
+root.innerHTML='<main class="access">Consultando las tres unidades…</main>';
+refresh();
+setInterval(refresh,30000);
+window.addEventListener('focus',refresh);
+mountChat(async()=>({teams:await load(),month,range,confirmed}));

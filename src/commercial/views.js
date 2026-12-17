@@ -18,6 +18,7 @@ import {
   empty,
   cards,
 } from './model.js';
+import { morning, monthMatrix, groupedHistory } from './overview.js';
 import { projectionMatrix } from './projection.js';
 import { dailyUfView } from './uf-daily-view.js';
 import { monthlyGoalsView } from './monthly-goals.js';
@@ -57,10 +58,10 @@ function shell(s, content) {
     <label class="mobile-sections">Sección comercial<select id="commercial-section">${options(tabs.map((t,i) => [String(i),t]),String(s.tab))}</select></label>
     <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.publicAccess ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><a class="commercial-help-link" href="${esc(help)}">Ayuda</a></header>
-    ${s.publicAccess ? `<div class="public-banner"><span>Dotación compartida por unidad · Planificación en tu espacio de edición <small data-sync-state role="status"></small></span>${action('workspace-link', 'Enlace de trabajo')}</div>` : ''}
+    ${s.publicAccess ? `<div class="public-banner"><span>${s.legacy ? 'Espacio anterior · <a href="/?unidad='+s.unit+'&amp;publico=1">Volver a la unidad</a>' : 'Unidad compartida · '+esc(s.unit)+(s.hasLegacy?' · <a href="/?unidad='+s.unit+'&amp;publico=1&amp;anterior=1&amp;seccion=historial">Mis semanas anteriores</a>':'')} <small data-sync-state role="status"></small></span>${action('workspace-link', 'Enlace de trabajo')}</div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>
       ${s.tab === 0 ? action('new-event', 'Agendar y organizar', s.day, true) : ''}
-      ${s.tab === 3 && s.week?.forms.length && !s.week.closed ? action('batch-links', 'Enviar formularios', '', true) : ''}</section>
+      </section>
     ${s.data.admin || useWeek || (s.publicAccess && s.tab === 5) ? `<div class="toolbar week-controls">
       ${s.publicAccess && s.tab >= 2 ? `<label>Mes comercial<select id="commercial-period"><option value="">Todas las semanas</option>${options(s.data.periods.map(p => [p.month, p.month+' · '+showDay(p.start)+' – '+showDay(p.end)]),s.period)}<option value="new">Definir mes comercial…</option></select></label>` : ''}
       ${useWeek ? `<label>Semana <select id="week">
@@ -73,6 +74,7 @@ function shell(s, content) {
         (s.period ? action('edit-period','Editar fechas del mes',s.period) + action('delete-period','Eliminar mes comercial',s.period) : '') +
         (useWeek && s.week ? action('edit-week','Editar fechas de la semana',s.week.id) + action('delete-week','Eliminar semana',s.week.id) : '')) : ''}
     </div>` : ''}
+    ${s.publicAccess && s.tab>=2 && s.tab<=4 && s.week?.forms.some(f=>f.state==='Recibido')?'<p class="notice">Cifras preliminares · Incluyen formularios recibidos pendientes de aprobación.</p>':''}
     ${content}</main></div>`;
 }
 function calendar(s) {
@@ -134,7 +136,7 @@ function calendar(s) {
       },
     ).join('')}</div></div>`;
   }
-  return '<section class="screen-panel calendar-panel">' + controls + body + '</section>';
+  return morning(s) + '<section class="screen-panel calendar-panel">' + controls + body + '</section>';
 }
 function roster(s) {
   const showAll = s.rosterFilter === 'all';
@@ -152,23 +154,26 @@ function roster(s) {
         )),
   );
   return (
-    cards([
+    cards(!showAll&&!showInactive?[
+      ['Coordinadores activos',cs.filter(c=>c.status==='Activo').length],
+      ['Ejecutivos activos',es.filter(e=>e.status==='Activo').length],
+    ]:[
       ['Coordinadores', cs.length],
-      ['Ejecutivos vigentes', es.length],
+      ['Ejecutivos contratados', es.length],
       ...['Activo', 'Licencia', 'Curso', 'Vacaciones'].map((k) => [
         k,
         es.filter((e) => e.status === k).length,
       ]),
     ]) +
     title(
-      'Integrantes',
+      showAll?'Dotación completa':showInactive?'Dotación inactiva':'Dotación vigente',
       action('member', 'Agregar integrante', '', true) +
         action('export-roster', 'Descargar dotación') + (s.publicAccess ? '' : action('import', 'Importar dotación')),
     ) +
     `<div class="toolbar roster-controls"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label>
       <div class="roster-filters">
         <label><input id="roster-inactive" type="checkbox" ${showInactive ? 'checked' : ''}> Mostrar inactivos</label>
-        <button id="roster-all" type="button" aria-pressed="${showAll}">Mostrar todo</button>
+        <label class="inline-check"><input type="checkbox" id="roster-all" ${showAll?'checked':''}> Ver todo</label>
       </div></div>` +
     (cs.length > 1 && es.length ? '<p class="roster-drag-help">Arrastra la fila de un ejecutivo hasta el nombre de otro coordinador.</p>' : '') +
     '<div data-roster-results>' + (list.length
@@ -176,7 +181,7 @@ function roster(s) {
           .map(
             (c) =>
               `<details class="group roster-group" data-roster-coordinator="${esc(c.id)}" ${c.status === 'Activo' ? 'data-roster-drop' : ''} ${showAll || showInactive || s.search || s.rosterOpen.has(c.id) ? 'open' : ''}>
-                <summary><span>${esc(c.name)}</span><small>${displayed.filter((e) => e.parent === c.id).length} ejecutivos</small>${badge(c.availabilityOnly ? 'Fuera de actividad' : c.status)}</summary>
+                <summary><span>${esc(c.name)}</span><small>${displayed.filter((e) => e.parent === c.id).length} ejecutivos${showAll?' · '+['Activo','Licencia','Curso','Vacaciones','Inactivo','Finiquitado'].map(k=>[k,displayed.filter(e=>e.parent===c.id&&e.status===k).length]).filter(([,n])=>n).map(([k,n])=>k+' '+n).join(' · '):''}</small>${badge(c.availabilityOnly ? 'Fuera de actividad' : c.status)}</summary>
                 <div class="actions">${action('member', 'Editar coordinador', c.id)}${['Inactivo','Finiquitado'].includes(c.status) ? '' : action('add-exec', 'Agregar ejecutivo', c.id)}</div>${table(
                 ['Ejecutivo', 'Estado', 'Vigencia', 'Acciones'],
                 displayed
@@ -202,7 +207,7 @@ function roster(s) {
 function projection(s) {
   const w = s.week;
   const buttons = (f) =>
-    action('preview-form', 'Ver formulario', f.id) + (w.closed
+    action('review','Revisar respuesta',f.id) + action('preview-form', 'Ver formulario', f.id) + (w.closed
       ? ''
       : action('link', 'Enviar formulario', f.id, true) + actionMenu('Más acciones',
         action('manual', 'Editar detalle', f.id) + (f.expires ? action('revoke', 'Revocar enlace', f.id) : '')));
@@ -210,10 +215,12 @@ function projection(s) {
   if (w && s.publicAccess) {
     for (let day = w.start_date; day <= w.end_date; day = offsetDay(day,1)) dates.push([day, 'Diario · ' + showDay(day)]);
   }
+  if(s.team && w) dates.push(['month','Mensual · acumulado']);
   const planDay = dates.some(([day]) => day === s.planDay) ? s.planDay : '';
   const detail = dates.length ? `<div class="toolbar"><label>Completar proyección<select id="plan-day"><option value="">Semanal · toda la semana</option>${options(dates,planDay)}</select></label></div>
+    ${w && !w.closed && w.target==null?'<p class="hint">Para definir el objetivo UF, abre Gestionar fechas y edita la semana.</p>':''}
     <p class="hint">Puedes ingresar el total semanal o completar cada día. Al editar un día, la cifra semanal de ese coordinador y columna pasa a ser la suma diaria.</p>` : '';
-  const worksheet = w ? detail + projectionMatrix(w, s.projectionChanges,planDay) +
+  const worksheet = planDay==='month' ? detail+monthMatrix(s,w) : w ? detail + projectionMatrix(w, s.projectionChanges,planDay) +
     (w.catalog.some((c) => !c.grouping)
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'
       : '') : empty('Elige «Crear semana» en el selector de Semana.');
@@ -221,7 +228,7 @@ function projection(s) {
     w.forms
       .map(
         (f) =>
-          `<details class="group"><summary>${esc(f.name)} ${badge(statusLabel(f))}</summary><div class="actions">${buttons(f)}</div>${table(
+          `<details class="group"><summary>${esc(f.name)} ${badge(statusLabel(f))} ${Object.keys(f.projection??{}).length?badge('Ajuste manual'):''}</summary><div class="actions">${buttons(f)}</div>${table(
             ['Ejecutivo', 'Estado', 'Entrevistas realizadas', 'UF vendidas'],
             f.roster
               .map((e) => {
@@ -253,21 +260,10 @@ function interviews(s) {
       ['Pendientes', fmt(all.pending)],
       ['UF vendidas', fmt(all.ufReal)],
     ]) +
-    title('Respuestas de coordinadores') +
-    table(
-      ['Coordinador', 'Estado', 'Gestiones informadas', ''],
-      w.forms
-        .map((f) =>
-          tr([
-            esc(f.name),
-            badge(statusLabel(f)),
-            f.reported.length,
-            '<div class="actions">' + action('review', 'Revisar respuesta', f.id) +
-              (w.closed ? '' : action('link', 'Enviar formulario', f.id)) + '</div>',
-          ]),
-        )
-        .join(''),
-    ) +
+    title('Respuestas de coordinadores',action('inbox','Ver todos los formularios',w.id)) +
+    table(['Coordinador','Estado','Gestiones informadas',''],w.forms.map(f=>tr([
+      esc(f.name),badge(statusLabel(f)),f.reported.length,action('review','Revisar respuesta',f.id),
+    ])).join('')) +
     title(
       'Entrevistas de jefatura',
       w.closed ? '' : action('new-interview', 'Programar entrevista', w.start_date),
@@ -325,10 +321,9 @@ function history(s) {
         actionMenu('Descargar', action('export-xlsx', 'Descargar Excel') + action('export-pdf', 'Descargar PDF')),
     ) +
     `<div class="toolbar"><label>Desde <input type="date" id="from" value="${esc(s.from)}"></label><label>Hasta <input type="date" id="to" value="${esc(s.to)}"></label></div>` +
-    table(
+    groupedHistory(s, weeks=> table(
       ['Seleccionar', 'Semana', 'Período', 'Estado', 'Entrevistas', 'UF real', 'Cumplimiento', 'Acciones'],
-      s.data.weeks
-        .filter((w) => (!s.from || w.end_date >= s.from) && (!s.to || w.start_date <= s.to))
+      weeks
         .map((w) => {
           const report = s.reports.get(w.id);
           const completion = ratio(report?.ufReal,w.target);
@@ -340,11 +335,11 @@ function history(s) {
             fmt(report?.interviews),
             fmt(report?.ufReal),
             completion == null ? '—' : fmt(completion)+' %',
-            action('history', 'Ver cierres', w.id) + (s.publicAccess ? action('edit-week','Editar fechas de la semana',w.id) + action('delete-week', 'Eliminar semana y reporte', w.id) : ''),
+            (s.legacy?action('transfer','Copiar a la unidad',w.id):'')+action('history', 'Ver cierres', w.id) + (s.publicAccess ? action('edit-week','Editar fechas de la semana',w.id) + action('delete-week', 'Eliminar semana y reporte', w.id) : ''),
           ]);
         })
         .join(''),
-    ) +
+    )) +
     (s.data.admin
       ? title(
           'Administración',

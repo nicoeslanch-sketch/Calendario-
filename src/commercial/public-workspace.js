@@ -1,5 +1,6 @@
 import { approved, offsetDay, projectionRow, projectionTotals, totals } from './model.js';
 import { dailyUfForForm, sumUf } from './uf-daily.js';
+import { latestTasks, pendingTask, suggestedWeek } from './insights.js';
 import { draftQueue } from './workspace-drafts.js';
 
 const readActions = new Set(['load', 'report_index', 'monthly_goals', 'week', 'history']);
@@ -8,16 +9,34 @@ const decimal = /^(?:\d{1,9}(?:\.\d{1,2})?|\.\d{1,2})$/;
 const createToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), byte =>
   byte.toString(16).padStart(2, '0')).join('');
 
-async function openPublicWorkspace(unit, rpc) {
+// Public units share a stable identifier. This is routing, never an access credential.
+async function unitKey(unit) {
+  const bytes = await crypto.subtle.digest('SHA-256',new TextEncoder().encode('pdr-public-team-v1:'+unit));
+  return Array.from(new Uint8Array(bytes),b=>b.toString(16).padStart(2,'0')).join('');
+}
+export async function readTeam(unit,rpc) {
+  const token = await unitKey(unit);
+  const load = action => rpc('pdr_commercial_public',{p_unit:unit,p_action:action,p_token:action==='load'?token:null,p_data:{}});
+  const [remote,shared] = await Promise.all([load('load'),load('roster')]);
+  return { unit,weeks:remote.state?.weeks??[],periods:remote.state?.periods??[],goals:remote.state?.goals??{},
+    roster:shared.roster.map(m=>({...m,status:m.available===false?m.public_status||'Inactivo':'Activo'})) };
+}
+async function openPublicWorkspace(unit, rpc, forceOfficial=false) {
   const tokenKey = 'pdr-public-workspace:' + unit;
+  const official = await unitKey(unit);
   const incoming = new URLSearchParams(location.hash.slice(1)).get('trabajo');
-  if (tokenPattern.test(incoming ?? '')) {
-    localStorage.setItem(tokenKey, incoming);
-    history.replaceState(null, '', location.pathname + location.search);
-  }
   const existing = localStorage.getItem(tokenKey);
-  const token = tokenPattern.test(existing ?? '') ? existing : createToken();
-  localStorage.setItem(tokenKey, token);
+  if (incoming && tokenPattern.test(incoming) && incoming!==official) localStorage.setItem(tokenKey,incoming);
+  const old = localStorage.getItem(tokenKey);
+  const legacy = !forceOfficial && tokenPattern.test(old??'') && old!==official && (incoming===old || new URLSearchParams(location.search).has('anterior'));
+  const token = legacy ? old : official;
+  if (incoming) {
+    const url = new URL(location.href);
+    url.hash = '';
+    if (legacy) url.searchParams.set('anterior','1');
+    history.replaceState(null, '', url);
+  }
+  const hasLegacy = tokenPattern.test(existing??'') && existing!==official;
   const queue = draftQueue(unit + ':' + token);
   const call = (action, data = {}) => rpc('pdr_commercial_public', {
     p_unit: unit, p_action: action, p_token: action === 'roster' ? null : token, p_data: data,
@@ -89,6 +108,23 @@ async function openPublicWorkspace(unit, rpc) {
     queue.acknowledge(patches);
   }
   return {
+    legacy,hasLegacy,
+    snapshot:()=>structuredClone({unit,weeks:current.weeks,periods:current.periods??[],goals:current.goals,roster:current.roster}),
+    async prepare() {
+      const suggestion = suggestedWeek(current);
+      if (!legacy && suggestion && current.roster.some(m=>!m.parent && m.status==='Activo')) {
+        try { await request('new_week',suggestion); }
+        catch (error) { if(suggestedWeek(current)) throw error; }
+      }
+    },
+    async importWeek(id) {
+      if (!legacy) throw Error('Abre el espacio anterior para copiar semanas.');
+      await flushDrafts();
+      await sync();
+      const target = await openPublicWorkspace(unit,rpc,true);
+      await target.sync();
+      return target.request('import-week',{source:current,id});
+    },
     request, sync, workLink, changed, draftReceipt, flushDrafts, queue,
     savedFormLink: id => current.formLinks?.[id],
   };
@@ -156,7 +192,7 @@ function update(unit, catalog, state, action, data) {
     admin: false, periods: state.periods ?? [], contacts: state.contacts ?? {}, roster: [...roster].sort((a,b) => a.name.localeCompare(b.name, 'es')), events: meetings, sources: catalog,
     weeks: weeks.map(({ id, start_date, end_date, period, month, target, closed }) => ({ id, start_date, end_date, period, month, target, closed }))
       .sort((a, b) => b.start_date.localeCompare(a.start_date)),
-    deadlines: weeks.flatMap(week => week.tasks).filter(task => !['Completado', 'Cancelado'].includes(task.status))
+    deadlines: latestTasks(weeks).filter(pendingTask)
       .map(task => ({ day: task.due, title: task.title, status: task.status })),
   };
   if (action === 'report_index') return weeks.map(weekDetail).map(week => ({
@@ -213,10 +249,32 @@ function update(unit, catalog, state, action, data) {
     if (data.begins >= data.ends) throw Error('La hora de término debe ser posterior al inicio.');
     return replaceRecord(meetings, data);
   }
+  if (action === 'import-week') {
+    const source=data.source;
+    const item=source.weeks.find(w=>w.id===data.id);
+    if (!item || item.unit!==unit || weeks.some(w=>w.id===item.id || w.start_date<=item.end_date && w.end_date>=item.start_date)) {
+      throw Error('Ya hay una semana con esas fechas. Revisa las semanas en el espacio compartido. No se sobrescribió nada.');
+    }
+    const period=source.periods?.find(p=>belongsToPeriod(item,p));
+    const existing=state.periods?.find(p=>p.month===period?.month);
+    if (!period && state.periods?.some(p=>item.start_date<=p.end && item.end_date>=p.start && !belongsToPeriod(item,p))) throw Error('La semana cruza los límites de un mes compartido.');
+    if (period && !existing) update(unit,catalog,state,'period',period);
+    if (existing && (item.start_date<existing.start || item.end_date>existing.end)) throw Error('Ajusta primero las fechas del mes compartido.');
+    const copied=structuredClone(item);
+    for (const f of copied.forms) {
+      f.expires=null;
+      if(f.state==='Enlace generado') f.state='No generado';
+    }
+    weeks.push(copied);
+    if (source.history[item.id]) history[item.id]=structuredClone(source.history[item.id]);
+    for(const [key,value] of Object.entries(source.goals)) if(period && key.startsWith(period.month+':')) goals[key]??=value;
+    return {id:item.id};
+  }
   if (action === 'new_week') {
     const period = state.periods?.find(p => p.month === data.month);
     if (period && (data.start < period.start || data.end > period.end)) throw Error('La semana debe quedar dentro del mes comercial seleccionado.');
-    if (data.end < data.start || data.end > offsetDay(data.start, 90)) throw Error('Revisa las fechas de la semana.');
+    if(data.target && !decimal.test(data.target)) throw Error('Objetivo UF inválido.');
+    if (!validRange(data.start,data.end) || data.end > offsetDay(data.start, 90)) throw Error('Revisa las fechas de la semana.');
     if (weeks.some(item => data.start <= item.end_date && data.end >= item.start_date)) {
       throw Error('Las fechas coinciden con una semana existente. Selecciona otra semana.');
     }
@@ -235,6 +293,7 @@ function update(unit, catalog, state, action, data) {
   if (action === 'week') return weekDetail(week);
   if (action === 'history') return history[week.id] ?? [];
   if (action === 'delete-week') {
+    (state.skipped??=[]).push({start_date:week.start_date,end_date:week.end_date});
     removeWeek(state,week);
     return {};
   }
@@ -252,6 +311,10 @@ function update(unit, catalog, state, action, data) {
       if (match && entry.value?.input) days.push(match[1]);
     }
     if (days.some(day => day && (day < data.start || day > data.end))) throw Error('Hay registros fuera de las nuevas fechas. Elige un rango que los incluya.');
+    if(!week.closed && data.target!==undefined){
+      if(data.target!=='' && !decimal.test(data.target)) throw Error('Objetivo UF inválido.');
+      week.target=data.target===''?null:Number(data.target);
+    }
     Object.assign(week, { start_date:data.start, end_date:data.end });
     if (week.closed) {
       const revisions = history[week.id] ??= [];
@@ -317,6 +380,12 @@ function update(unit, catalog, state, action, data) {
     case 'status':
       return replaceRecord(week.tasks, { ...week.tasks.find(task => task.id === data.id), ...data });
     case 'close':
+      if (!data.acceptReceived && week.forms.some(f=>f.state==='Recibido')) throw Error('Revisa las respuestas recibidas antes de archivar.');
+      for(const f of week.forms) if(f.state==='Recibido') {
+        f.approved=structuredClone(f.reported);
+        f.state='Aprobado';
+        f.approvedAtClose=true;
+      }
       week.closed = true;
       for (const item of week.forms) {
         item.expires = null;

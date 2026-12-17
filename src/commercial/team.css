@@ -1,0 +1,27 @@
+.commercial .notice,.commercial .morning{margin:12px 0 18px;padding:14px 18px;border-radius:12px;background:#fff;border:1px solid #d3e3dd}
+.commercial .notice{background:#fffaeb;color:#755011}
+.commercial .morning .stats{margin:8px 0}
+.commercial .morning p{font-size:.88rem;margin:8px 0}
+.commercial .morning button{margin-right:8px}
+.commercial .management{max-width:1440px;margin:auto;padding:22px 4% 90px}
+.management a,.public-banner a{color:#085f46;font-weight:650}
+.management h2{margin-top:26px}
+.management td:not(:first-child),.management th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.management .group summary{overflow-wrap:anywhere;line-height:1.5}
+.commercial .roster-filters label{display:flex;flex-direction:row;align-items:center;gap:6px}
+.commercial .pdr-assistant{position:fixed;right:16px;bottom:max(16px,env(safe-area-inset-bottom));z-index:40}
+.commercial .pdr-assistant [hidden]{display:none}
+.commercial .pdr-assistant section{display:flex;flex-direction:column;width:min(410px,calc(100vw - 32px));height:min(590px,80dvh);background:#f4f7f8;border-radius:18px;overflow:hidden;border:1px solid #c7dad5;box-shadow:0 12px 56px #102b4140}
+.commercial .pdr-assistant .bubble,.commercial .pdr-assistant button[type=submit]{background:#08654f;color:white;border:0}
+.commercial .pdr-assistant .bubble{padding:0;width:50px;height:50px;min-height:0;border-radius:50%;box-shadow:0 6px 20px #0d374637}
+.pdr-assistant header,.pdr-assistant form,.pdr-assistant .prompts{display:flex;align-items:center;gap:6px;padding:10px;background:white}
+.pdr-assistant header{background:#133345;color:white;justify-content:space-between;padding:10px 16px;font-weight:700}
+.commercial .pdr-assistant header button{background:transparent;border:0;font-size:24px;color:white;padding:4px}
+.pdr-assistant [role=log]{overflow-y:auto;flex:1;padding:10px;overscroll-behavior:contain}
+.pdr-assistant [role=log] p{color:#122b3e;white-space:pre-wrap;overflow-wrap:anywhere;font-size:.9rem;line-height:1.55;background:white;padding:12px;border-radius:14px;margin:6px 28px 6px 0}
+.pdr-assistant [role=log] p.mine{margin:8px 0 8px 35px;background:#dbefe6}
+.pdr-assistant form input{flex:1;min-width:0}
+.commercial .pdr-assistant .prompts button{font-size:12px;white-space:normal;line-height:1.25;padding:6px}
+.commercial .pdr-assistant .prompts{padding-bottom:0}
+.commercial .layout main{padding-bottom:90px}
+@media(max-width:700px){.commercial .management{padding:12px 12px 86px}.commercial .management .group{padding:10px}.commercial .management .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.commercial .panel-actions{padding-right:60px}}
