@@ -11,6 +11,8 @@
 .roster-group summary small{margin:0}
 .roster-group .actions,.roster-group .scroll{margin:0 10px 10px}
 .roster-controls label:has(#roster-inactive){flex-direction:row;align-items:center;gap:6px}
+.roster-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.commercial #roster-all[aria-pressed="true"]{background:#e1f2e6;border-color:#327457;color:#154a37}
 .roster-grip,.roster-drag-help{display:none}
 @media (hover:hover) and (pointer:fine){
   .roster-drag-help{display:block;margin:0 0 10px;color:#486454;font-size:.86rem}

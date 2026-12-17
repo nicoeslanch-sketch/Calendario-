@@ -137,10 +137,12 @@ function calendar(s) {
   return '<section class="screen-panel calendar-panel">' + controls + body + '</section>';
 }
 function roster(s) {
+  const showAll = s.rosterFilter === 'all';
+  const showInactive = s.rosterFilter === 'inactive';
   const live = s.data.roster.filter((m) => !['Inactivo','Finiquitado'].includes(m.status)),
     cs = live.filter((m) => !m.parent),
     es = live.filter((m) => m.parent),
-    displayed = s.data.roster.filter(m => s.showInactive ? m.status !== 'Activo' : m.status === 'Activo');
+    displayed = showAll ? s.data.roster : s.data.roster.filter(m => (m.status !== 'Activo') === showInactive);
   const list = s.data.roster.filter(
     (m) =>
       !m.parent && (displayed.includes(m) || displayed.some(e => e.parent === m.id)) &&
@@ -164,13 +166,16 @@ function roster(s) {
         action('export-roster', 'Descargar dotación') + (s.publicAccess ? '' : action('import', 'Importar dotación')),
     ) +
     `<div class="toolbar roster-controls"><label>Buscar integrante<input id="search" value="${esc(s.search)}" type="search"></label>
-      <label><input id="roster-inactive" type="checkbox" ${s.showInactive ? 'checked' : ''}> Mostrar inactivos</label></div>` +
+      <div class="roster-filters">
+        <label><input id="roster-inactive" type="checkbox" ${showInactive ? 'checked' : ''}> Mostrar inactivos</label>
+        <button id="roster-all" type="button" aria-pressed="${showAll}">Mostrar todo</button>
+      </div></div>` +
     (cs.length > 1 && es.length ? '<p class="roster-drag-help">Arrastra la fila de un ejecutivo hasta el nombre de otro coordinador.</p>' : '') +
     '<div data-roster-results>' + (list.length
       ? '<div class="roster-register"><div class="roster-head"><span>Coordinador</span><span>Ejecutivos</span><span>Estado</span></div>' + list
           .map(
             (c) =>
-              `<details class="group roster-group" data-roster-coordinator="${esc(c.id)}" ${c.status === 'Activo' ? 'data-roster-drop' : ''} ${s.showInactive || s.search || s.rosterOpen.has(c.id) ? 'open' : ''}>
+              `<details class="group roster-group" data-roster-coordinator="${esc(c.id)}" ${c.status === 'Activo' ? 'data-roster-drop' : ''} ${showAll || showInactive || s.search || s.rosterOpen.has(c.id) ? 'open' : ''}>
                 <summary><span>${esc(c.name)}</span><small>${displayed.filter((e) => e.parent === c.id).length} ejecutivos</small>${badge(c.availabilityOnly ? 'Fuera de actividad' : c.status)}</summary>
                 <div class="actions">${action('member', 'Editar coordinador', c.id)}${['Inactivo','Finiquitado'].includes(c.status) ? '' : action('add-exec', 'Agregar ejecutivo', c.id)}</div>${table(
                 ['Ejecutivo', 'Estado', 'Vigencia', 'Acciones'],
@@ -191,7 +196,7 @@ function roster(s) {
               )}</details>`,
           )
           .join('') + '</div>'
-      : empty(s.showInactive ? 'No hay integrantes fuera de actividad para este filtro.' : 'No hay integrantes activos para este filtro.')) + '</div>'
+      : empty('No hay integrantes para este filtro.')) + '</div>'
   );
 }
 function projection(s) {

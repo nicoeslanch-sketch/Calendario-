@@ -208,6 +208,12 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await independentRoster.goto(baseURL+'/?unidad=OLIMPO&publico=1&seccion=dotacion');
     await independentRoster.getByLabel('Mostrar inactivos').check();
     await expect(independentRoster.getByRole('row').filter({hasText:'Ejecutivo de Coordinación tres'})).toContainText('Curso');
+    const showAll = independentRoster.getByRole('button',{name:'Mostrar todo'});
+    await showAll.click();
+    await expect(showAll).toHaveAttribute('aria-pressed','true');
+    await expect(independentRoster.getByLabel('Mostrar inactivos')).not.toBeChecked();
+    await expect(independentRoster.getByRole('row').filter({hasText:'Ejecutivo de Coordinación tres'})).toContainText('Curso');
+    await expect(independentRoster.getByRole('row').filter({hasText:'Ejecutivo de Coordinación cuatro'})).toContainText('Activo');
     await rosterPeer.close();
     expect(rows).not.toContain('Coordinación de Matrix');
     expect(rows).not.toContain('Coordinación de Pioneros');
