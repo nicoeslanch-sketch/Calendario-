@@ -126,7 +126,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
       ('MATRIX',gen_random_uuid(),'Coordinación de Matrix',null,date '2026-11-30'),
       ('PIONEROS',gen_random_uuid(),'Coordinación de Pioneros',null,date '2026-11-30');`);
     await db.exec(await readFile(new URL('../../supabase/migrations/20261202122648_shared_unit_roster.sql', import.meta.url),'utf8'));
-    await db.exec(await readFile(new URL('../../supabase/migrations/20261217163000_shared_roster_display_status.sql', import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../../supabase/migrations/20261217161233_shared_roster_display_status.sql', import.meta.url),'utf8'));
     await setup(page.context());
     await setup(mobile);
     await page.goto('/');
