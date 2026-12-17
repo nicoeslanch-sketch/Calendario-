@@ -1,5 +1,7 @@
 const params = new URLSearchParams(location.search);
-if (params.has('ayuda')) {
+if (params.has('gerencia')) {
+  import('./commercial/management.js');
+} else if (params.has('ayuda')) {
   import('./commercial/help.js');
 } else if (
   params.has('unidad') ||

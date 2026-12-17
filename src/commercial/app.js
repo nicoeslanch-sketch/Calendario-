@@ -30,6 +30,10 @@ import { reportComposer } from './weekly-mail.js';
 import { updateProjection } from './projection.js';
 import { updateDailyUf } from './uf-daily-view.js';
 import './commercial.css';
+import './team.css';
+import { covers, currentMonth, latestTasks, meetingBrief, pendingTask } from './insights.js';
+import { mountChat } from './chat.js';
+import { readTeam } from './public-workspace.js';
 
 const root = document.querySelector('#app'),
   params = new URLSearchParams(location.search);
@@ -126,8 +130,8 @@ function readMinuteTasks(form) {
   ));
 }
 function minuteTask(task = {}) {
-  return `<fieldset class="minute-task"><legend>Compromiso</legend><div class="fields">${field('task_title','Compromiso','text',task.title,'required minlength="2" maxlength="500"')}
-    ${select('task_coordinator','Responsable',weekForms(),task.coordinator ?? '', 'required')}${field('task_due','Plazo','date',task.due ?? s.week.end_date,'required')}
+  return `<fieldset class="minute-task"><legend>${task.origin?'Pendiente anterior':'Compromiso'}</legend>${task.origin?`<input type="hidden" name="task_origin" value="${esc(task.origin)}">`:''}<div class="fields">${field('task_title','Compromiso','text',task.title,'required minlength="2" maxlength="500"')}
+    ${select('task_coordinator','Responsable',task.coordinator===''?[['','Reasignar…'],...weekForms()]:weekForms(),task.coordinator ?? '', 'required')}${field('task_due','Plazo','date',task.due ?? s.week.end_date,'required')}
     ${select('task_priority','Prioridad',['Baja','Media','Alta','Urgente'],task.priority ?? 'Media')}</div>${action('minute-remove-task','Quitar compromiso')}</fieldset>`;
 }
 async function publicRpc(name, args) {
@@ -247,7 +251,22 @@ async function saveProjection() {
   }
 }
 async function refresh(weekId = s.week?.id) {
-  if (publicWorkspace) await publicWorkspace.sync();
+  if (publicWorkspace) {
+    await publicWorkspace.sync();
+    if (!s.data || s.prepareMonth || s.preparedOn!==today()) {
+      s.prepareMonth=false;
+      await publicWorkspace.prepare();
+      s.preparedOn=today();
+    }
+    s.team=publicWorkspace.snapshot();
+    s.legacy=publicWorkspace.legacy;
+    s.hasLegacy=publicWorkspace.hasLegacy;
+    if (!s.data) {
+      const month=params.get('mes') || currentMonth(s.team);
+      s.period=s.legacy?'':s.team.periods.find(p=>p.month===month)?.month || '';
+      s.goalMonth=s.period || today().slice(0,7);
+    }
+  }
   const [data, reports, goals] = await Promise.all([
     call('load'),
     s.tab === 5 ? callUf('report_index') : null,
@@ -255,8 +274,8 @@ async function refresh(weekId = s.week?.id) {
   ]);
   const period = data.periods?.find(p => p.month === s.period);
   if (!period) s.period = '';
-  if (period) data.weeks = data.weeks.filter(w => belongsToPeriod(w, period));
-  const id = data.weeks.find((w) => w.id === weekId)?.id || data.weeks[0]?.id;
+  if (period && s.tab>=2) data.weeks = data.weeks.filter(w => belongsToPeriod(w, period));
+  const id = data.weeks.find((w) => w.id === weekId)?.id || data.weeks.find(w=>covers(w,today()))?.id || data.weeks[0]?.id;
   const week = id ? await call('week', { week: id }) : null;
   s.data = data;
   s.reports = new Map((reports ?? []).map((report) => [report.id,report]));
@@ -383,7 +402,8 @@ async function handle(a, id) {
       pop(month ? 'Editar fechas del mes ' + id : 'Editar fechas de la semana', form(a,
         field(month ? 'month' : 'week', '', 'hidden', id) +
         field('start','Desde','date',month ? item.start : item.start_date,'required') +
-        field('end','Hasta (inclusive)','date',month ? item.end : item.end_date,'required'), 'Guardar fechas'));
+        field('end','Hasta (inclusive)','date',month ? item.end : item.end_date,'required') +
+        (month || item.closed ? '' : field('target','Objetivo UF','number',item.target??'','min="0" max="999999999" step="0.01"')), 'Guardar fechas'));
       break;
     }
     case 'delete-period': {
@@ -411,8 +431,12 @@ async function handle(a, id) {
       pop('Definir mes comercial',form('period',field('month','Mes comercial','month',s.goalMonth,'required') +
         field('start','Desde','date','','required') + field('end','Hasta (inclusive)','date','','required'),'Guardar mes comercial'));
       break;
+    case 'transfer':
+      pop('Copiar semana a la unidad',form('transfer',field('id','','hidden',id)+
+        `<p class="wide">La semana ${labelWeek(s.data.weeks.find(w=>w.id===id))} quedará visible para cualquiera con acceso público a ${s.unit}. Incluye respuestas, minutas, compromisos, cierres y metas faltantes. Revisa los datos antes de compartirlos. Se conservan los originales, enlaces, agenda y borradores en el espacio anterior.</p>`,'Confirmar copia'));
+      break;
     case 'workspace-link':
-      pop('Enlace de trabajo', `<p>Guarda este enlace para abrir tu espacio de edición en otro dispositivo. Compártelo solo con quien deba editarlo.</p>
+      pop('Enlace de trabajo', `<p>${s.legacy?'Este enlace abre el espacio anterior.':'La unidad es pública. Cualquier persona con acceso puede ver y editar los datos compartidos.'}</p>
         <label>Enlace de edición<input readonly data-share="workspace" value="${esc(publicWorkspace.workLink())}"></label>
         <div class="actions">${action('copy', 'Copiar enlace', 'workspace', true)}</div>
         <section><h3>Así verá el formulario un coordinador</h3><div data-coordinator-preview></div></section>`);
@@ -434,9 +458,15 @@ async function handle(a, id) {
       s.day = today();
       render();
       break;
+    case 'follow':
+    case 'inbox':
     case 'open-week':
-      s.tab = 2;
-      s.projectionSection = 'summary';
+      if(s.tab===0 && s.team){
+        s.period=s.team.periods.find(p=>belongsToPeriod(s.data.weeks.find(w=>w.id===id),p))?.month || '';
+        s.goalMonth=s.period || today().slice(0,7);
+      }
+      s.tab = a==='follow'?4:2;
+      s.projectionSection = a==='inbox'?'forms':'summary';
       await refresh(id);
       break;
     case 'new-week': {
@@ -638,17 +668,20 @@ async function handle(a, id) {
       });
       break;
     }
-    case 'minute':
+    case 'minute': {
+      const prior = latestTasks(s.team?.weeks.filter(v=>v.end_date<w.start_date)??[])
+        .filter(t=>pendingTask(t) && !w.tasks.some(task=>task.origin===(t.origin||t.id)));
+      const carried = prior.map(t=>minuteTask({...t,origin:t.origin||t.id,coordinator:w.forms.some(f=>f.coordinator===t.coordinator)?t.coordinator:''})).join('');
       pop(
         'Nueva minuta',
         form(
           'minute',
-          field('title', 'Título', 'text', '', 'required minlength="2"') +
+          field('title', 'Título', 'text', s.team?'Seguimiento · '+labelWeek(w):'', 'required minlength="2"') +
             field(
               'day',
               'Fecha de reunión',
               'date',
-              w.start_date,
+              covers(w,today())?today():w.start_date,
               `required min="${w.start_date}" max="${w.end_date}"`,
             ) +
             select('event', 'Actividad vinculada', [
@@ -657,13 +690,14 @@ async function handle(a, id) {
             ]) +
             field('participants', 'Asistentes') +
             area('goals', 'Objetivos') +
-            area('topics', 'Temas tratados') +
+            area('topics', 'Temas tratados',s.team?meetingBrief(w):'') +
             area('agreements', 'Acuerdos', '', true) +
             area('notes', 'Observaciones') +
-            '<div id="minute-tasks" class="wide"></div>' + action('minute-add-task', '+ Agregar compromiso'),
+            `<div id="minute-tasks" class="wide">${carried}</div>` + action('minute-add-task', '+ Agregar compromiso'),
         ),
       );
       break;
+    }
     case 'minute-add-task':
       modal.querySelector('#minute-tasks').insertAdjacentHTML('beforeend', minuteTask());
       writeDraft('minute:' + w.id, 'tasks', readMinuteTasks(modal.querySelector('form')));
@@ -716,8 +750,9 @@ async function handle(a, id) {
           form(
             'close',
             `<input type="hidden" name="date" value="${today()}"><p class="wide">La semana termina el ${showDay(week.end_date)}. El historial registrará hoy como fecha de archivo.</p>` +
+              (s.publicAccess && week.forms.some(f=>f.state==='Recibido')?'<label class="wide inline-check"><input type="checkbox" required name="acceptReceived"> Aprobar e incluir las respuestas recibidas al cerrar</label>':'') +
               area('reason', s.publicAccess ? 'Nota de cierre (opcional)' : 'Justificación si quedan pendientes', '', !s.publicAccess && (p > 0 || !week.minutes.length)) +
-              (s.publicAccess ? '<p class="wide">Al archivar, la semana queda disponible para consulta y descarga.</p>' : '<label class="wide inline-check"><input type="checkbox" required> Confirmo el cierre y el bloqueo de la edición semanal.</label>'),
+              (s.publicAccess ? '<p class="wide">Al archivar se descarga un Excel y se actualiza el mes.</p>' : '<label class="wide inline-check"><input type="checkbox" required> Confirmo el cierre y el bloqueo de la edición semanal.</label>'),
             'Cerrar y archivar',
           ),
       );
@@ -915,12 +950,6 @@ root.addEventListener('drop', (event) => {
 document.addEventListener('click', (event) => {
   const b = event.target.closest('button');
   if (!b) return;
-  if (b.id === 'roster-all') {
-    s.rosterFilter = s.rosterFilter === 'all' ? 'active' : 'all';
-    render();
-    root.querySelector('#roster-all').focus();
-    return;
-  }
   if (b.dataset.action === 'minute-remove-task') {
     const form = b.form;
     b.closest('.minute-task').remove();
@@ -964,10 +993,10 @@ document.addEventListener('change', (e) => {
     });
     return;
   }
-  if (el.id === 'roster-inactive') {
-    s.rosterFilter = el.checked ? 'inactive' : 'active';
+  if (el.id === 'roster-inactive'||el.id==='roster-all') {
+    s.rosterFilter = el.checked ? (el.id==='roster-all'?'all':'inactive') : 'active';
     render();
-    root.querySelector('#roster-inactive').focus();
+    root.querySelector('#'+el.id).focus();
     return;
   }
   if (el.dataset.weekId) {
@@ -1066,6 +1095,7 @@ document.addEventListener('submit', (e) => {
   const p = Object.fromEntries([...new FormData(e.target)].filter(([key]) => !key.startsWith('task_')));
   const receipt = draftReceipt(formDraftKey(e.target));
   run(async () => {
+    if (name==='transfer') { await publicWorkspace.importWeek(p.id); modal.close(); notify('Semana copiada. Vuelve a la unidad para consultarla.'); return; }
     if (name === 'move-exec' || name === 'remove-exec') {
       await changeExecutive(p, name === 'remove-exec');
       return;
@@ -1146,10 +1176,17 @@ document.addEventListener('submit', (e) => {
       sessionStorage.removeItem(periodKey);
       s.selected.clear();
     }
-    if (name === 'period') { s.period = p.month; s.goalMonth = p.month; sessionStorage.setItem(periodKey,p.month); s.selected.clear(); }
+    if (name === 'period') { s.prepareMonth=true; s.period = p.month; s.goalMonth = p.month; sessionStorage.setItem(periodKey,p.month); s.selected.clear(); }
     await refresh(name === 'new_week' ? r.id : s.week?.id);
     modal.close();
     notify('Cambios guardados.');
+    if(name==='close' && publicWorkspace) {
+      try {
+        const [archive]=await call('history',{week:s.week.id});
+        import('./reports.js').then(r=>r.downloadReport([archive.snapshot],'xlsx'))
+          .catch(()=>notify('Semana archivada. Descarga el Excel desde Historial y reportes.',true));
+      } catch { notify('Semana archivada. Descarga el Excel desde Historial y reportes.',true); }
+    }
   });
 });
 async function start() {
@@ -1167,7 +1204,8 @@ async function start() {
     root.innerHTML = `<main class="access">${brand}<p role="status">Cargando el espacio de ${esc(s.unit)}…</p></main>`;
     try {
       publicWorkspace = await openPublicWorkspace(s.unit, publicRpc);
-      await refresh();
+      await refresh(params.get('semana'));
+      mountChat(async()=>({teams:[s.legacy?s.team:await readTeam(s.unit,publicRpc)],week:s.week?.id,month:s.period||s.goalMonth}));
       if (publicWorkspace.queue.dirty) scheduleDraftSync();
     } catch (error) {
       root.innerHTML = `<main class="access">${brand}<h1>Espacio comercial no disponible</h1><p role="alert">${esc(error.message)}</p>
@@ -1191,7 +1229,7 @@ start();
 function refreshLiveFigures() {
   if (!publicWorkspace || !s.data || document.hidden || modal.open || busy ||
       document.activeElement?.matches('input,textarea,select')) return;
-  run(async () => { if (await publicWorkspace.changed()) await refresh(); });
+  run(async () => { if (s.preparedOn!==today() || await publicWorkspace.changed()) await refresh(); });
 }
 setInterval(refreshLiveFigures, 15000);
 window.addEventListener('focus', refreshLiveFigures);

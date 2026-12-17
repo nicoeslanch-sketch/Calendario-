@@ -2,10 +2,10 @@ export const chapters = [
   {
     id: 'inicio',
     title: 'Entrar y seguir en otro dispositivo',
-    intro: 'Abre tu unidad desde la portada. El enlace de trabajo te permite continuar en el mismo espacio desde otro navegador.',
+    intro: 'Abre tu unidad desde la portada. El espacio compartido se abre desde cualquier dispositivo. La burbuja responde preguntas como “UF del mes” o “entrevistas por ejecutivo”.',
     steps: [
       'En la portada, elige la tarjeta de tu unidad.',
-      'Pulsa <strong>Enlace de trabajo → Copiar enlace</strong>. Guarda ese enlace para abrir tu espacio desde tu celular o PC.',
+      'Pulsa <strong>Enlace de trabajo → Copiar enlace</strong>. También puedes entrar por tu unidad. Desde Mis semanas anteriores puedes copiar una semana guardada en ese navegador, previa confirmación.',
       'Si dejas un formulario a medias, espera el aviso <strong>Borrador sincronizado</strong> antes de cambiar de dispositivo.',
     ],
     example: 'Mauricio empieza una proyección en el PC. Después abre ese mismo enlace en su celular para continuar.',
@@ -30,7 +30,7 @@ export const chapters = [
     steps: [
       'Pulsa el nombre de un coordinador para ver a sus ejecutivos. Usa <strong>Buscar integrante</strong> si necesitas encontrar a alguien rápido.',
       'Para reasignar a un ejecutivo, arrastra su fila al nombre de otro coordinador. En celular, abre su grupo y usa <strong>Mover</strong>.',
-      'Marca <strong>Mostrar inactivos</strong> para ver a quienes están fuera de actividad o pulsa <strong>Mostrar todo</strong> para verlos junto a quienes están activos. Usa <strong>Descargar dotación</strong> para obtener el Excel del equipo.',
+      'Marca <strong>Mostrar inactivos</strong> para ver a quienes están fuera de actividad o marca <strong>Ver todo</strong> para verlos junto a quienes están activos. Usa <strong>Descargar dotación</strong> para obtener el Excel del equipo.',
     ],
     example: 'Si Sofía pasa al equipo de Camila, muévela al grupo de Camila. Descarga el Excel después de guardar para ver el cambio.',
     image: ['dotacion', 'Dotación de ejemplo con un grupo desplegado, sus ejecutivos y el botón Descargar dotación.'],
@@ -41,8 +41,8 @@ export const chapters = [
     intro: 'Define el período comercial, organiza sus semanas y revisa las UF de tu equipo.',
     steps: [
       'Abre <strong>Mes comercial → Definir mes comercial</strong>. Elige el mes y las fechas que cubre.',
-      'En <strong>Semana</strong>, elige <strong>+ Crear semana…</strong>. Confirma las fechas y guarda.',
-      'En <strong>Completar proyección</strong>, elige el total semanal o un día. Al editar una cifra diaria se actualiza su total semanal. Guarda los cambios. Para corregir o eliminar el período seleccionado, abre <strong>Gestionar fechas</strong>. En <strong>Metas mensuales</strong> puedes revisar cuánto lleva cada coordinador.',
+      'Se prepara la semana vigente si hoy cae en el período. Para definir el objetivo UF, elige <strong>Gestionar fechas → Editar fechas de la semana</strong>. Para otras fechas usa <strong>Semana → + Crear semana…</strong>.',
+      'En <strong>Completar proyección</strong>, elige el total semanal, un día o el acumulado mensual. La semana actual se prepara al entrar si el período está definido. Al editar una cifra diaria se actualiza su total semanal. Guarda los cambios. Para corregir o eliminar el período seleccionado, abre <strong>Gestionar fechas</strong>. En <strong>Metas mensuales</strong> puedes revisar cuánto lleva cada coordinador.',
     ],
     example: 'Si el mes comercial de diciembre va del 7 de diciembre al 3 de enero, crea sus semanas dentro de ese rango. Una venta del 2 de enero puede contar para diciembre comercial.',
     image: ['proyeccion', 'Vista de UF por día con selectores de mes y semana, y totales por coordinador.'],
@@ -76,7 +76,7 @@ export const chapters = [
     title: 'Minutas y compromisos',
     intro: 'Guarda lo acordado en una reunión y deja tareas con responsable y plazo.',
     steps: [
-      'Selecciona la semana y pulsa <strong>Crear minuta</strong>. Completa la fecha y los acuerdos. Si ya agendaste la reunión, selecciónala en <strong>Actividad vinculada</strong>.',
+      'Selecciona la semana y pulsa <strong>Crear minuta</strong>. Revisa las cifras y los pendientes anteriores, y completa la fecha y los acuerdos. Si ya agendaste la reunión, selecciónala en <strong>Actividad vinculada</strong>.',
       'Pulsa <strong>Agregar compromiso</strong> y elige un responsable, un plazo y una prioridad. Guarda la minuta.',
       'En la tabla de compromisos, usa <strong>Actualizar</strong> para cambiar el estado y registrar el seguimiento.',
     ],
@@ -89,7 +89,7 @@ export const chapters = [
     intro: 'Revisa el resumen y deja una versión de la semana para consultar más adelante.',
     steps: [
       'En <strong>Proyección semanal → Proyección</strong>, elige <strong>Revisar y cerrar</strong>.',
-      'Revisa las UF, formularios pendientes, minutas y compromisos. Si quieres, escribe una nota de cierre.',
+      'Revisa las UF, minutas y compromisos. Si hay formularios recibidos, puedes aprobarlos al cerrar o devolverlos primero en Entrevistas. Se descarga el Excel al archivar.',
       'Pulsa <strong>Cerrar y archivar</strong>. La semana quedará disponible en el historial para consulta y descarga.',
     ],
     example: 'Si falta una respuesta, puedes dejar constancia en la nota y cerrar cuando decidas que la semana está lista para archivar.',

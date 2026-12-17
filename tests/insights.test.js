@@ -1,0 +1,64 @@
+import { describe, it, expect } from 'vitest';
+import { answer } from '../src/commercial/chat.js';
+import { indicators, latestTasks, suggestedWeek } from '../src/commercial/insights.js';
+import { update } from '../src/commercial/public-workspace.js';
+
+function fixture() {
+  const roster=[{id:'c',name:'Mariela Lazo',status:'Activo'},{id:'e',name:'Andrés Díaz',parent:'c',status:'Activo'}];
+  const data={unit:'MATRIX',roster,weeks:[],history:{},meetings:[],goals:{'2026-12:c':{target:100}},periods:[{month:'2026-12',start:'2026-12-06',end:'2027-01-04'}]};
+  const week=update(data.unit,[],data,'new_week',{start:'2026-12-07',end:'2026-12-13',month:'2026-12',target:'40'});
+  Object.assign(week.forms[0],{state:'Recibido',reported:[{day:'2026-12-09',executive:'e',real:4,plan:6,sales:1,ufReal:15.35}],projection:{'ufDay:2026-12-09':20.55}});
+  return {data,week,ask:q=>answer(q,{teams:[data],month:'2026-12'})};
+}
+describe('Indicadores de operación',()=>{
+  it('separa ajustes, ventas y respuestas de los ejecutivos',()=>{
+    const {data}=fixture();
+    expect(indicators(data,{month:'2026-12'})).toMatchObject({real:4,uf:20.55,target:100,closing:25,productivity:20.55});
+    expect(indicators(data,{month:'2026-12',executive:'e'}).uf).toBe(15.35);
+    expect(indicators(data,{confirmed:true})).toMatchObject({real:null,uf:20.55,closing:null});
+    expect(indicators(data,{month:'2027-01'}).uf).toBeNull();
+  });
+  it('responde preguntas en español sin depender de signos o tildes',()=>{
+    const {ask}=fixture();
+    for(const q of ['cuantas uf llevamos','¿Cuántas UFs llevan?','uf de mauricio','?uf matrix','UF del mes','uf de mariela lazo','cuantas uf lleva Marila'])expect(ask(q),q).toContain('20,55 UF');
+    expect(ask('entrevstas por coordnador')).toContain('Mariela Lazo · 4 entrevistas');
+    expect(ask('entrevistas por ejecutivo')).toContain('Andrés Díaz · 4 entrevistas');
+    expect(ask('cuantas UF lleva andres diaz')).toContain('15,35 UF');
+    expect(ask('cómo envío el formulario')).toContain('Ver formulario');
+    expect(ask('quien falta por responder')).toContain('por revisar 1');
+    expect(ask('indicadores')).toContain('25 %');
+    expect(ask('UF de OLIMPO')).toContain('fuera');
+    expect(ask('uf de Pepe')).not.toContain('20,55');
+    expect(ask('?')).toContain('Puedes preguntar');
+  });
+  it('evita atribuir cifras a nombres ambiguos y distingue ventas faltantes',()=>{
+    const {data,week,ask}=fixture();
+    data.roster.push({id:'z',name:'Andrés Pérez',parent:'c',status:'Activo'});
+    expect(ask('uf de andres')).toContain('Agrega nombre');
+    delete week.forms[0].reported[0].sales;
+    expect(indicators(data,{}).closing).toBeNull();
+  });
+  it('prepara semanas recortadas al mes y respeta una eliminación',()=>{
+    const {data,week}=fixture();
+    expect(suggestedWeek(data,'2027-01-04')).toMatchObject({start:'2027-01-04',end:'2027-01-04'});
+    expect(suggestedWeek(data,'2026-12-09')).toBeUndefined();
+    update(data.unit,[],data,'delete-week',{week:week.id});
+    expect(suggestedWeek(data,'2026-12-09')).toBeUndefined();
+  });
+  it('archiva con aceptación explícita, conserva el original y evita solapamientos',()=>{
+    const {data,week}=fixture();
+    expect(()=>update(data.unit,[],data,'close',{week:week.id})).toThrow();
+    update(data.unit,[],data,'close',{week:week.id,acceptReceived:'on'});
+    const target={...data,history:{},weeks:[],goals:{},periods:[]};
+    const transfer=()=>update(data.unit,[],target,'import-week',{source:data,id:week.id});
+    transfer();
+    expect(transfer).toThrow();
+    expect(target.history[week.id][0].snapshot.forms[0].approved).toHaveLength(1);
+    expect(target.weeks[0]).not.toBe(week);
+    expect(target.goals['2026-12:c'].target).toBe(100);
+  });
+  it('cuenta solo el último estado de cada compromiso arrastrado',()=>{
+    expect(latestTasks([{start_date:'2026-12-14',tasks:[{id:'b',origin:'a',status:'Completado'}]},
+      {start_date:'2026-12-07',tasks:[{id:'a',status:'Pendiente'}]}])).toEqual([{id:'b',origin:'a',status:'Completado'}]);
+  });
+});
