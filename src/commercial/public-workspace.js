@@ -35,6 +35,9 @@ async function openPublicWorkspace(unit, rpc) {
     const personal = new Map(current.roster.map(person => [person.id, person]));
     current.roster = shared.roster.map(person => {
       const known = personal.get(person.id);
+      if (person.available === false && ['Licencia', 'Curso'].includes(person.public_status)) {
+        return { ...person, status: person.public_status, availabilityOnly: false };
+      }
       const status = person.available === false ? (known?.status && known.status !== 'Activo' ? known.status : 'Inactivo') : 'Activo';
       return { ...person, status, availabilityOnly: !person.available && (!known || known.status === 'Activo' || known.availabilityOnly === true) };
     });
