@@ -30,7 +30,7 @@ export const chapters = [
     steps: [
       'Pulsa el nombre de un coordinador para ver a sus ejecutivos. Usa <strong>Buscar integrante</strong> si necesitas encontrar a alguien rápido.',
       'Para reasignar a un ejecutivo, arrastra su fila al nombre de otro coordinador. En celular, abre su grupo y usa <strong>Mover</strong>.',
-      'Marca <strong>Mostrar inactivos</strong> para ver a quienes están fuera de actividad. Usa <strong>Descargar dotación</strong> para obtener el Excel del equipo.',
+      'Marca <strong>Mostrar inactivos</strong> para ver a quienes están fuera de actividad o pulsa <strong>Mostrar todo</strong> para verlos junto a quienes están activos. Usa <strong>Descargar dotación</strong> para obtener el Excel del equipo.',
     ],
     example: 'Si Sofía pasa al equipo de Camila, muévela al grupo de Camila. Descarga el Excel después de guardar para ver el cambio.',
     image: ['dotacion', 'Dotación de ejemplo con un grupo desplegado, sus ejecutivos y el botón Descargar dotación.'],

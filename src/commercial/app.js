@@ -49,7 +49,7 @@ const s = {
   tab: Math.max(0,sectionKeys.indexOf(params.get('seccion'))),
   projectionSection: 'summary',
   search: '',
-  showInactive: false,
+  rosterFilter: 'active',
   rosterOpen: new Set(),
   selected: new Set(),
   from: '',
@@ -864,7 +864,7 @@ async function run(work) {
 }
 root.addEventListener('toggle', (event) => {
   const { rosterCoordinator } = event.target.dataset;
-  if (!rosterCoordinator || s.search) return;
+  if (!rosterCoordinator || s.search || s.rosterFilter !== 'active') return;
   if (event.target.open) s.rosterOpen.add(rosterCoordinator);
   else s.rosterOpen.delete(rosterCoordinator);
 }, true);
@@ -915,6 +915,12 @@ root.addEventListener('drop', (event) => {
 document.addEventListener('click', (event) => {
   const b = event.target.closest('button');
   if (!b) return;
+  if (b.id === 'roster-all') {
+    s.rosterFilter = s.rosterFilter === 'all' ? 'active' : 'all';
+    render();
+    root.querySelector('#roster-all').focus();
+    return;
+  }
   if (b.dataset.action === 'minute-remove-task') {
     const form = b.form;
     b.closest('.minute-task').remove();
@@ -959,7 +965,7 @@ document.addEventListener('change', (e) => {
     return;
   }
   if (el.id === 'roster-inactive') {
-    s.showInactive = el.checked;
+    s.rosterFilter = el.checked ? 'inactive' : 'active';
     render();
     root.querySelector('#roster-inactive').focus();
     return;
