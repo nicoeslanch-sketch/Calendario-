@@ -32,3 +32,6 @@
 .commercial .pdr-assistant [role=log]{overflow-anchor:none}
 .commercial .pdr-assistant .prompts{overflow-x:auto}
 .commercial .pdr-assistant form button:disabled{opacity:.6}
+
+/* Los avisos comerciales son informativos y no deben interceptar clics ni gestos. */
+.commercial #toast-region{pointer-events:none}

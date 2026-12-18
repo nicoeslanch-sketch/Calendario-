@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { deviceMeaning, validMeaning } from '../src/commercial/language.js';
 import { answer, createConversation } from '../src/commercial/chat.js';
 import { indicators, latestTasks, suggestedWeek } from '../src/commercial/insights.js';
 import { update } from '../src/commercial/public-workspace.js';
@@ -101,5 +102,47 @@ describe('Consultas de gerencia',()=>{
     expect(answer('entrevistas del 31/02/2026',ctx)).toContain('Revisa la fecha');
     expect(answer('uf por dia',ctx)).toContain('09/12/2026 · 20,55 UF');
     expect(answer('¿quién es el gerente?',ctx)).toContain('Gabriel De Luca');
+  });
+});
+
+describe('Lenguaje natural',()=>{
+  it('acepta frases coloquiales y conserva referentes sin repetir nombres',()=>{
+    const {data,ask}=fixture();
+    const chat=createConversation(),ctx={teams:[data],month:'2026-12'};
+    expect(ask('Oye, ¿me puedes contar cómo le está yendo a la gente de Mauricio?')).toContain('20,55 UF');
+    expect(ask('¿A quién tengo que insistirle para que mande sus datos?')).toContain('por revisar 1');
+    expect(ask('qué tan lejos estamos de cumplir lo que nos propusimos')).toContain('faltan 79,45 UF');
+    expect(ask('¿Con cuántas personas hablaron?')).toContain('4 entrevistas');
+    expect(ask('me das una mano, no sé cómo sacar la planilla con mis vendedores')).toContain('Descargar dotación');
+    expect(ask('¿cómo mando esto a los coordinadores para que lo rellenen?')).toContain('Ver formulario');
+    expect(chat.ask('¿Qué tal va Mariela?',ctx)).toContain('Mariela Lazo');
+    expect(chat.ask('¿cuánto le falta para alcanzar su meta?',ctx)).toContain('Mariela Lazo');
+    expect(chat.ask('y sus entrevistas?',ctx)).toContain('4 entrevistas');
+  });
+  it('pide aclaración cuando no se ha especificado cómo comparar',()=>{
+    const {data}=fixture();
+    const chat=createConversation(),ctx={teams:[data],month:'2026-12'};
+    expect(chat.ask('Quién va más atrás?',ctx)).toContain('Qué quieres comparar');
+    expect(chat.ask('en entrevistas',ctx)).toContain('De menor a mayor');
+  });
+  it('usa solo la intención del modelo disponible y calcula con los datos de la vista',async()=>{
+    const {data}=fixture();
+    const ctx={teams:[data],month:'2026-12'};
+    const intent={intent:'interview',when:'month',group:'executive',guide:'none',order:'none'};
+    let destroyed=false;
+    const api={availability:async()=> 'available',create:async()=>({
+      prompt:async message=>{
+        expect(message).not.toContain('Mariela');
+        return JSON.stringify(intent);
+      },
+      destroy(){destroyed=true;},
+    })};
+    const chat=createConversation((q,last)=>deviceMeaning(q,last,api));
+    expect(await chat.converse('Pásame las charlas que tuvieron los muchachos',ctx)).toContain('Andrés Díaz · 4 entrevistas');
+    expect(destroyed).toBe(true);
+    expect(validMeaning({...intent,uf:500})).toBeNull();
+    expect(validMeaning({...intent,group:'otra-unidad'})).toBeNull();
+    expect(await deviceMeaning('hola',null,{availability:async()=>'downloadable'})).toBeNull();
+    expect(await deviceMeaning('hola',null,{availability:async()=>{throw Error();}})).toBeNull();
   });
 });
