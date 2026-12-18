@@ -2,7 +2,7 @@ import {test,expect} from '@playwright/test';
 import {Buffer} from 'node:buffer';
 test('publicación privada y lectura pública con chat por perfil',async({page})=>{
   const person={name:'Camila Díaz',uf:0,sales:0,zero:true,productivity:1,last:null,p3:1,p6:1,p12:1};
-  const units={MATRIX:[{name:'Patricia',base:2,sellers:1,people:[person,{...person,name:'Lucas Ríos',uf:21.23,sales:1,zero:false,last:'2026-12-13'}]}],OLIMPO:[],PIONEROS:[]};
+  const units={MATRIX:[{name:'Díaz Montes Camila',base:2,sellers:1,people:[person,{...person,name:'Lucas Ríos',uf:21.23,sales:1,zero:false,last:'2026-12-13'}]}],OLIMPO:[],PIONEROS:[]};
   const report={units,cut:'2026-12-17',prodCut:'2026-12-04',month:'2026-12',prodMonth:'2026-11'};
   await page.route('**/rest/v1/rpc/pdr_productivity',async route=>{
     const {p_action:a,p_data:d}=route.request().postDataJSON();
@@ -33,6 +33,18 @@ test('publicación privada y lectura pública con chat por perfil',async({page})
   await page.getByLabel('Pregunta comercial').press('Enter');
   await expect(page.getByRole('log')).toContainText('13/12/2026');
   await page.setViewportSize({width:390,height:820});
+  const question=page.getByLabel('Pregunta comercial');
+  await question.fill('cuantas uf lleba camlia');
+  await question.press('Enter');
+  const matches=page.getByRole('group',{name:'Personas encontradas'});
+  await expect(matches.getByRole('button')).toHaveCount(2);
+  await matches.getByRole('button',{name:/Coordinador/}).click();
+  await expect(page.getByRole('log').locator('p').last()).toContainText('21,23 UF');
+  await expect(matches).toHaveCount(0);
+  await question.fill('y camila');
+  await question.press('Enter');
+  await matches.getByRole('button',{name:/Ejecutivo/}).click();
+  await expect(page.getByRole('log').locator('p').last()).toContainText('0 UF');
   await page.goto('/?productividad=Gerencia');
   await expect(page.locator('.sc-charts figure')).toHaveCount(3);
   await page.locator('#unit').selectOption('MATRIX');
