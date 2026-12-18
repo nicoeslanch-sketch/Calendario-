@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { deviceMeaning, validMeaning } from '../src/commercial/language.js';
-import { answer, createConversation } from '../src/commercial/chat.js';
+import { answer, createConversation, welcome } from '../src/commercial/chat.js';
 import { indicators, latestTasks, suggestedWeek } from '../src/commercial/insights.js';
 import { update } from '../src/commercial/public-workspace.js';
 
@@ -144,5 +144,38 @@ describe('Lenguaje natural',()=>{
     expect(validMeaning({...intent,group:'otra-unidad'})).toBeNull();
     expect(await deviceMeaning('hola',null,{availability:async()=>'downloadable'})).toBeNull();
     expect(await deviceMeaning('hola',null,{availability:async()=>{throw Error();}})).toBeNull();
+  });
+});
+
+describe('Atención según el perfil comercial',()=>{
+  it('saluda por el nombre de cada perfil y ofrece consultas válidas',()=>{
+    const {ask}=fixture();
+    for(const [scope,name] of Object.entries({Gerencia:'Gabriel',MATRIX:'Mauricio',OLIMPO:'Manuel',PIONEROS:'Rodolfo'})){
+      const {title,questions}=welcome(scope);
+      expect(title).toBe('¡Hola, '+name+'! ¿Qué necesitas?');
+      expect(questions).toHaveLength(5);
+      for(const q of questions)expect(ask(q),q).not.toMatch(/No tengo claro|No pude identificar|Qué quieres comparar|Qué quieres desglosar|Puedes preguntar como/);
+    }
+    expect(ask(welcome('MATRIX').questions[1])).toContain('faltan 79,45 UF');
+    expect(ask(welcome('MATRIX').questions[2])).toContain('por revisar 1');
+    expect(ask(welcome('MATRIX').questions[3])).toContain('Andrés Díaz · 4 entrevistas');
+    expect(ask(welcome('Gerencia').questions[2])).toContain('25 %');
+  });
+  it('detalla vencimientos y responsables sin reabrir tareas completadas',()=>{
+    const {week,data}=fixture();
+    week.tasks=[{id:'a',title:'Seguimiento',coordinator:'c',due:'2000-01-03',status:'Pendiente'},
+      {id:'b',title:'Editar agenda',coordinator:'c',due:'2000-01-01',status:'Completado'},
+      {id:'c',title:'Verificar visitas',coordinator:'c',due:'2099-01-01',status:'En progreso'}];
+    const chat=createConversation(),ctx={teams:[data],month:'2026-12'};
+    expect(chat.ask('¿Qué tareas me quedan pendientes?',ctx)).toContain('Verificar visitas');
+    const reply=chat.ask('¿Y las vencidas?',ctx);
+    expect(reply).toContain('Mariela Lazo · Seguimiento · 03/01/2000');
+    expect(reply).not.toMatch(/Editar agenda|Verificar visitas/);
+  });
+  it('mantiene el desglose cuando se aclara el indicador',()=>{
+    const {data}=fixture();
+    const chat=createConversation(),ctx={teams:[data],month:'2026-12'};
+    expect(chat.ask('por ejecutivo',ctx)).toContain('Qué quieres desglosar');
+    expect(chat.ask('Ventas',ctx)).toContain('Andrés Díaz · 1 venta');
   });
 });

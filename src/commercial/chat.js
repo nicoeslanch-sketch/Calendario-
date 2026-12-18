@@ -1,7 +1,7 @@
 import { deviceMeaning, isConversationWord, localMeaning } from './language.js';
 import { chapters } from './help-content.js';
 import { UNITS, fmt, ratio, labelWeek, today, offsetDay, showDay } from './model.js';
-import { covers, indicators, pct, currentMonth } from './insights.js';
+import { covers, indicators, pct, currentMonth, latestTasks, pendingTask } from './insights.js';
 import { sumUf } from './uf-daily.js';
 
 const fold = s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
@@ -114,6 +114,7 @@ export function createConversation(interpret=deviceMeaning){
   }
   return {
     reset(){last=null;},
+    selection(){return last;},
     async converse(input,ctx){
       select(ctx);
       const meaning=await interpret(input,last);
@@ -134,6 +135,7 @@ function ranking(entries,key,ascending=false){
 }
 export function answer(input,ctx,last=null,remember=()=>{},model=null) {
   const query=fold(input).replace(/\b(a la fecha|hasta el momento|hasta ahora|en lo que va del mes)\b/g,'mes').replace(/\b(?:wena|holaa+|hola|buenas|oye|porfa|por favor|compa|consulta)\b/g,' ').trim().replace(/\s+/g,' ').replace(/\b(?:la gente de|los de|el grupo de)\b/g,'equipo de').replace(/\b(?:colaboradores|vendedoras|asesoras|ejecs)\b/g,'ejecutivos').replace(/\b(?:los cabros|los chiquillos)\b/g,'equipo').replace(/\b(?:coordinaciones|coordinas|coordis)\b/g,'coordinadores').replace(/\b(?:la otra vez|semana recien pasada)\b/g,'semana pasada').replace(/\bu f s?\b/g,'uf').replace(/\bventa[s]? cerradas?\b/g,'ventas');
+  if(/^(gracias|muchas gracias|te pasaste|genial gracias|perfecto gracias)$/.test(query))return '¡De nada! Puedes seguir con otra pregunta.';
   if(!query||['hola','ayuda','que puedo preguntar','que puedes hacer'].includes(query))return hints;
   if(/^(reiniciar|borrar contexto|nueva consulta|empezar de nuevo)$/.test(query)){
     remember(null);
@@ -143,12 +145,19 @@ export function answer(input,ctx,last=null,remember=()=>{},model=null) {
   const people=ctx.teams.flatMap(t=>[...new Map([...t.weeks.flatMap(w=>w.forms.flatMap(f=>[{id:f.coordinator,name:f.name},...f.roster])),...t.roster].map(p=>[p.id,{...p,unit:t.unit}])).values()]);
   const names=new Set([...Object.keys(UNITS),...Object.values(UNITS),...people.map(p=>p.name)].flatMap(words));
   const {tags,unknown}=parse(query,names);
+  if(/como (?:uso|utilizo|entro a) (?:la )?(?:vista de )?gerencia/.test(query))
+    return 'Selecciona el mes o la semana. Abre la fila de un jefe y después el nombre de un coordinador para ver a sus ejecutivos. Elige «Aprobados y ajustes» para dejar fuera los formularios por revisar.';
+  if(/como (?:reviso|apruebo|devuelvo) (?:una |las |la )?respuestas?/.test(query))return help(()=>false,query,'entrevistas');
+  const overdue=/\b(atrasad\w*|vencid\w*|fuera de plazo|pasad\w* de (?:la )?fecha|se (?:nos )?paso el plazo)\b/.test(query);
+  const followTasks=last?.metrics.includes('task') && /^(y |solo )/.test(query);
+  if(overdue && (tags.has('task')||followTasks||/plazo/.test(query)))tags.add('task');
   const local=localMeaning(query);
   const guide=local.guide||(model?.guide!=='none'?model?.guide:null);
   if(guide)return help(k=>tags.has(k),query,guide);
   const modelMetric=metrics.includes(model?.intent)?model.intent:null;
+  if(tags.has('task')&&overdue)tags.delete('form');
   const specific=metrics.filter(k=>k!=='overview'&&tags.has(k));
-  const meaning=local.intent||modelMetric;
+  const meaning=tags.has('task')&&overdue?'task':local.intent||modelMetric;
   const highConfidence=['closing','target','form','task','productivity'].includes(meaning);
   if(meaning && (!specific.length || specific.every(k=>k==='roster') || highConfidence || (meaning==='uf' && specific[0]==='sale'))){
     if(highConfidence||meaning==='uf'||specific.every(k=>k==='roster'))specific.forEach(k=>tags.delete(k));
@@ -195,6 +204,7 @@ export function answer(input,ctx,last=null,remember=()=>{},model=null) {
   const follow=last && (local.follow||last.clarify||model?.intent==='same'||/^y\b|^tambien\b|^por\b|^solo\b|^ahora\b/.test(query)||!metrics.some(has));
   if(follow){
     if(!metrics.some(has))last.metrics.forEach(k=>tags.add(k));
+    if(last.clarify&&last.groups.length&&!groupKeys.some(has))last.groups.forEach(k=>tags.add(k));
     if(!hasTime){
       last.time.filter(k=>!has('daily')||k!=='day').forEach(k=>tags.add(k));
       ({monthName,year,explicitDate,yesterday}=last);
@@ -209,7 +219,10 @@ export function answer(input,ctx,last=null,remember=()=>{},model=null) {
     return '¿Qué quieres comparar? Puede ser el monto en UF, las ventas, las entrevistas o el avance de la meta.';
   }
   if(!metrics.some(has)&&(has('executive')||has('coordinator'))){
-    if(has('by')&&!last)return '¿Qué quieres desglosar? Puedes elegir UF, entrevistas, ventas o porcentaje de cierre.';
+    if(has('by')&&!last){
+      remember({clarify:true,metrics:[],time:timeKeys.filter(has),groups:groupKeys.filter(has),heads,monthName,year,explicitDate,yesterday,approved:has('approved')});
+      return '¿Qué quieres desglosar? Puedes elegir UF, entrevistas, ventas o porcentaje de cierre.';
+    }
     tags.add('roster');
   }
   if(!metrics.some(has)&&heads.length)tags.add('overview');
@@ -269,6 +282,16 @@ export function answer(input,ctx,last=null,remember=()=>{},model=null) {
     }
     values.push(m);
     const lines=[label,describe(m,has,!!p?.parent)];
+    if(has('task')&&!has('overview')){
+      const selectedWeeks=[...new Set(m.items.map(i=>i.w))];
+      const owners=new Map(m.items.map(i=>[i.f.coordinator,i.f.name]));
+      const tasks=latestTasks(selectedWeeks).filter(task=>pendingTask(task)&&(!p||task.coordinator===p.id))
+        .filter(task=>!overdue||task.due&&task.due<today())
+        .sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999'));
+      const heading=overdue?'Atrasados':'Pendientes';
+      lines.push(tasks.length?heading+' · '+tasks.length:overdue?'Sin compromisos atrasados.':'Sin compromisos pendientes.');
+      for(const task of tasks)lines.push('• '+(owners.get(task.coordinator)||'Sin responsable')+' · '+task.title+' · '+showDay(task.due));
+    }
     if(has('daily')){
       const days=new Set();
       for(const {w} of m.items)for(let d=w.start_date,n=0;d<=w.end_date && n<=90;d=offsetDay(d,1),n++)days.add(d);
@@ -293,69 +316,154 @@ export function answer(input,ctx,last=null,remember=()=>{},model=null) {
       }
       if(ranked)leaders.push(...scores.map(e=>({...e,name:e.name+(teams.length>1?' · '+t.unit:'')})));
     } else if(ranked)leaders.push({name:UNITS[t.unit]+' · '+t.unit,...m});
-    if(m.received.length&&!has('form')) lines.push(m.received.length+' por revisar · '+(filter.confirmed?'excluidos':'incluidos como preliminares'));
+    if(m.received.length&&!has('form')&&!has('task')) lines.push(m.received.length+' por revisar · '+(filter.confirmed?'excluidos':'incluidos como preliminares'));
     if(m.manual&&(has('uf')||has('overview')||has('target')||has('plan'))) lines.push('Hay ajustes de jefatura. El detalle por ejecutivo solo usa formularios.');
     texts.push(lines.join('\n'));
   }
-  if(values.length>1){
+  if(values.length>1&&!has('task')&&!has('form')){
     const sum=k=>sumUf(values.map(m=>m[k]));
     texts.unshift('Consolidado · '+values.length+' unidades con datos · '+fmt(sum('uf'))+' UF · '+fmt(sum('real'))+' entrevistas · cierre '+pct(values.some(m=>m.items.some(i=>i.missingSales))?null:ratio(sum('sales'),sum('real'))));
   }
   if(leaders.length)texts.unshift((ascending?'De menor a mayor':'De mayor a menor')+'\n'+ranking(leaders,key,ascending));
   return texts.join('\n\n')+(!roster&&texts.some(t=>t.includes('—'))?'\n\n— indica dato faltante o sin base de cálculo.':'');
 }
+const brandIcon='<img src="/icons/parque-del-recuerdo.png" alt="" width="40" height="40">';
+export function welcome(scope){
+  const manager=scope==='Gerencia';
+  const first=manager?'Gabriel':UNITS[scope]?.split(' ')[0];
+  return {
+    title:first?'¡Hola, '+first+'! ¿Qué necesitas?':'¡Hola! ¿Qué necesitas?',
+    questions:manager?[
+      '¿Cómo van las tres unidades?',
+      '¿Qué jefe lleva más UF este mes?',
+      '¿Cómo va el cierre por equipo?',
+      '¿Qué compromisos están atrasados?',
+      '¿Cómo uso la vista de gerencia?',
+    ]:[
+      '¿Cómo va mi equipo?',
+      '¿Cuánto nos falta para la meta del mes?',
+      '¿Quién falta por responder?',
+      '¿Cuántas entrevistas lleva cada ejecutivo?',
+      '¿Cómo envío un formulario?',
+    ],
+  };
+}
+
+function nextQuestions(reply,state,scope){
+  if(reply.includes('¿Qué quieres comparar?')||reply.includes('¿Qué quieres desglosar?'))return ['UF','Entrevistas','Ventas','Avance de meta'];
+  if(reply.includes('¿A quién te refieres?'))return [];
+  if(reply.includes('Sin registros.')||!state)return ['Mi dotación','¿Cómo creo una semana?'];
+  if(state.metrics.includes('form'))return ['¿Cómo envío un formulario?','¿Cómo reviso las respuestas?'];
+  if(state.metrics.includes('task'))return [reply.includes('Atrasados ·')||reply.includes('Sin compromisos atrasados')?'¿Qué tareas me quedan pendientes?':'¿Y las vencidas?','¿Cómo creo una minuta?'];
+  if(state.metrics.includes('roster'))return ['¿Y por coordinador?','¿Cómo descargo la dotación?'];
+  if(state.metrics.includes('target'))return ['¿Y por coordinador?','¿Y el mes pasado?'];
+  if(state.person?.parent)return ['¿Y sus entrevistas?','¿Y sus UF?'];
+  const groups=scope==='Gerencia'&&!state.heads.length?['¿Y por jefe?']:['¿Y por coordinador?'];
+  const follow=[];
+  if(!state.groups.includes('coordinator')&&!state.groups.includes('team'))follow.push(...groups);
+  if(!state.groups.includes('executive'))follow.push('¿Y por ejecutivo?');
+  else follow.push('¿Y por día?');
+  follow.push(state.yesterday?'¿Y hoy?':'¿Y ayer?');
+  return follow;
+}
+
 export function mountChat(context,scope='') {
   const chat=createConversation();
+  const profile=welcome(scope);
   const host=document.createElement('div');
   host.className='pdr-assistant';
-  host.innerHTML=`<section hidden aria-label="Asistente comercial"><header><div>Asistente comercial<small></small></div><button class="chat-reset">Reiniciar</button><button aria-label="Cerrar asistente">×</button></header>
-    <div role="log" aria-live="polite"></div><div class="prompts"><button>UF del mes</button><button>Entrevistas por coordinador</button><button>Ayuda</button></div>
-    <form><input aria-label="Pregunta comercial" maxlength="250" placeholder="Escribe una pregunta…" required><button type="submit">Enviar</button></form></section>
-    <button class="bubble" aria-expanded="false" aria-label="Abrir asistente comercial"><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 15a3 3 0 0 1-3 3H9l-6 4V6a3 3 0 0 1 3-3h11a3 3 0 0 1 3 3zM7 8h9M7 12h6"/></svg></button>`;
+  host.innerHTML=`<section id="commercial-chat" hidden aria-label="Asistente comercial">
+    <header><span class="chat-brand">${brandIcon}</span><div>Asistente comercial<small></small></div>
+      <button class="chat-reset">Reiniciar</button><button aria-label="Cerrar asistente">×</button></header>
+    <div role="log" aria-live="polite"></div><div class="prompts" hidden></div>
+    <form><input aria-label="Pregunta comercial" maxlength="400" placeholder="Escribe tu pregunta…" required><button type="submit">Enviar</button></form></section>
+    <button class="bubble" aria-controls="commercial-chat" aria-expanded="false" aria-label="Abrir asistente comercial" title="Asistente comercial">${brandIcon}</button>`;
   host.querySelector('header small').textContent=scope;
-  if(scope==='Gerencia')host.querySelector('.prompts button').textContent='Ranking UF por jefe';
   document.body.append(host);
   const panel=host.querySelector('section'),trigger=host.querySelector('.bubble'),input=host.querySelector('input'),log=host.querySelector('[role=log]');
+  const prompts=host.querySelector('.prompts');
+  function suggestions(parent,questions){
+    parent.replaceChildren();
+    parent.hidden=!questions.length;
+    for(const q of questions){
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent=q;
+      button.onclick=()=>{
+        if(input.disabled)return;
+        input.value=q;
+        input.form.requestSubmit();
+      };
+      parent.append(button);
+    }
+  }
+  function greet(){
+    chat.reset();
+    log.replaceChildren();
+    suggestions(prompts,[]);
+    const greeting=document.createElement('p');
+    greeting.className='chat-hello';
+    greeting.textContent=profile.title;
+    const list=document.createElement('div');
+    list.className='chat-questions';
+    list.setAttribute('role','group');
+    list.setAttribute('aria-label','Preguntas sugeridas');
+    suggestions(list,profile.questions);
+    log.append(greeting,list);
+    log.scrollTop=0;
+    input.value='';
+  }
   function append(message,own=false){
     const line=document.createElement('p');
     line.textContent=message;
     if(own) line.className='mine';
     log.append(line);
-    log.scrollTop=own?log.scrollHeight:Math.max(0,line.offsetTop-log.offsetTop-8);
+    log.scrollTop=own?log.scrollHeight:Math.max(0,line.offsetTop-8);
   }
-  append(hints);
+  greet();
+  function focusChat(){
+    // Avoid opening the phone keyboard over the suggested questions.
+    if(matchMedia('(pointer:coarse)').matches)host.querySelector('header button:last-child').focus({preventScroll:true});
+    else input.focus({preventScroll:true});
+  }
   function toggle(){
     panel.hidden=!panel.hidden;
     trigger.hidden=!panel.hidden;
     trigger.setAttribute('aria-expanded',String(!panel.hidden));
-    (panel.hidden?trigger:input).focus();
+    if(panel.hidden)trigger.focus({preventScroll:true});
+    else focusChat();
   }
   trigger.onclick=host.querySelector('header button:last-child').onclick=toggle;
-  const reset=host.querySelector('.chat-reset');
-  reset.onclick=()=>{
-    chat.reset();
-    log.replaceChildren();
-    append(hints);
-    input.value='';
-    input.focus();
-  };
+  host.querySelector('.chat-reset').onclick=()=>{greet();focusChat();};
   host.onkeydown=e=>{if(e.key==='Escape'&&!panel.hidden)toggle();};
   host.querySelector('form').onsubmit=async e=>{
     e.preventDefault();
     if(input.disabled)return;
     const q=input.value.trim();
     if(!q)return;
+    log.querySelector('.chat-questions')?.remove();
+    suggestions(prompts,[]);
     append(q,true);
     input.value='';
-    const controls=host.querySelectorAll('.prompts button,button[type=submit],.chat-reset,input');
+    const controls=host.querySelectorAll('button[type=submit],.chat-reset,input');
     controls.forEach(el=>el.disabled=true);
     const loading=document.createElement('p');
     loading.textContent='Consultando…';
     log.append(loading);
     log.scrollTop=log.scrollHeight;
-    try { const data=await context();const reply=await chat.converse(q,data);loading.remove();append(reply); }
-    catch { append('No pude actualizar las cifras. Vuelve a intentarlo.'); }
-    finally {loading.remove();controls.forEach(el=>el.disabled=false);if(!panel.hidden)input.focus();}
+    try {
+      const data=await context();
+      const reply=profile.questions.includes(q)?chat.ask(q,data):await chat.converse(q,data);
+      loading.remove();
+      suggestions(prompts,nextQuestions(reply,chat.selection(),scope));
+      append(reply);
+    } catch {
+      loading.remove();
+      suggestions(prompts,[q]);
+      append('No pude actualizar las cifras. Puedes repetir la pregunta.');
+    } finally {
+      controls.forEach(el=>el.disabled=false);
+      if(!panel.hidden)focusChat();
+    }
   };
-  for(const button of host.querySelectorAll('.prompts button'))button.onclick=()=>{input.value=button.textContent;input.form.requestSubmit();};
 }

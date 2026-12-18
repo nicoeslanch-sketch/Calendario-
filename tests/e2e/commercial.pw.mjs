@@ -135,6 +135,15 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.screenshot({path:testInfo.outputPath('portada.png')});
     await page.getByRole('link', {name:'Manuel Olmedo OLIMPO'}).click();
     await expect(page.getByRole('button',{name:'Enlace de trabajo'})).toBeVisible();
+    const assistant=page.getByRole('button',{name:'Abrir asistente comercial'});
+    await expect(assistant.locator('img')).toHaveAttribute('src','/icons/parque-del-recuerdo.png');
+    await assistant.click();
+    await expect(page.locator('.pdr-assistant .bubble')).toBeHidden();
+    await page.locator('#commercial-chat').screenshot({path:testInfo.outputPath('saludo-manuel.png')});
+    await expect(page.getByRole('log')).toContainText('¡Hola, Manuel! ¿Qué necesitas?');
+    await page.getByRole('button',{name:'¿Cómo envío un formulario?'}).click();
+    await expect(page.getByRole('log')).toContainText('Ver formulario');
+    await page.getByRole('button',{name:'Cerrar asistente'}).click();
     await page.getByRole('button',{name:'Enlace de trabajo'}).click();
     const workLink = await page.getByLabel('Enlace de edición').inputValue();
     await expect(page.getByRole('heading',{name:'Así verá el formulario un coordinador'})).toBeVisible();
@@ -348,6 +357,12 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await manager.locator('details[data-key="OLIMPO"] details summary').filter({hasText:'Coordinación dos'}).click();
     await expect(manager.getByText('Ejecutivo de Coordinación dos',{exact:true})).toBeVisible();
     await manager.getByRole('button',{name:'Abrir asistente comercial'}).click();
+    await expect(manager.getByRole('log')).toContainText('¡Hola, Gabriel! ¿Qué necesitas?');
+    await expect(manager.getByRole('group',{name:'Preguntas sugeridas'}).getByRole('button')).toHaveCount(5);
+    await manager.getByRole('button',{name:'¿Qué jefe lleva más UF este mes?'}).click();
+    await expect(manager.getByRole('log').locator('p').last()).toContainText('Manuel Olmedo · OLIMPO · 30,75 UF');
+    await manager.getByRole('button',{name:'Reiniciar'}).click();
+    await expect(manager.getByRole('log')).toContainText('¡Hola, Gabriel!');
     await manager.getByLabel('Pregunta comercial').fill('cuantas uf llevamos en olimpo');
     await manager.getByLabel('Pregunta comercial').press('Enter');
     await expect(manager.getByRole('log')).toContainText('30,75 UF');
