@@ -3,7 +3,9 @@ import { sectionKeys } from './sections.js';
 import { UNITS, cards, esc, fmt, options, showDay, table } from './model.js';
 import { pct } from './insights.js';
 import { readProductivity, summarize } from './productivity-model.js';
-import { charts } from './charts.js';
+import { officialSales } from './actuals.js';
+import { monthName, rankedUf, readRanking } from './ranking.js';
+import { charts, drawCharts } from './charts.js';
 import { mountChat } from './chat.js';
 import './commercial.css';
 import './team.css';
@@ -82,40 +84,57 @@ function login(){
   });
 }
 function dates(r){
-  return `<p>Ventas y UF de ${month(r.month)} al <b>${showDay(r.cut)}</b> · Productividad de ${month(r.prodMonth)} al <b>${showDay(r.prodCut)}</b></p>`;
+  return `<p>${r.ranking?'Ranking al '+showDay(r.rankCut||r.cut)+' · ':''}Dotación y cero ventas de ${month(r.month)} al <b>${showDay(r.cut)}</b> · Productividad hasta ${month(r.prodMonth)} al <b>${showDay(r.prodCut)}</b></p>`;
 }
 const tr=values=>'<tr>'+values.map(v=>'<td>'+esc(v)+'</td>').join('')+'</tr>';
 async function consoleView(){
   const session=token;
   frame(`<div class="prod-form"><h2>Publicar productividad</h2>
     <p id="current">Consultando último corte…</p>
-    <label>Archivo de Santa Clara (.xlsx)<input id="file" type="file" accept=".xlsx" /></label>
-    <small>Guarda el Excel recalculado con los filtros en Todos. Solo se envían los indicadores y nombres necesarios al publicar.</small>
+    <label>Fecha de corte del ranking (opcional)<input type="date" id="rankCut"></label>
+    <label>Productividad y ranking (.xlsx)<input id="file" type="file" multiple accept=".xlsx" /></label>
+    <small>Selecciona juntos el Excel de productividad con los filtros en Todos y el archivo de ranking. Para actualizar solo las UF y negocios, selecciona el ranking con «Ranking» en el nombre. Se aplicará al último corte.</small>
 </div><div id="preview"></div>`,true);
+  el('rankCut').onchange=()=>{preview=null;el('preview').replaceChildren();notify('Selecciona los archivos para verificar la nueva fecha.');};
   bind('file',async input=>{
     preview=null;
     el('preview').replaceChildren();
-    const file=input.files[0];input.value='';
-    if(!file)return;
-    if(!/\.xlsx$/i.test(file.name)||file.size>24*1024*1024)throw Error('Elige una planilla .xlsx de hasta 24 MB.');
+    const files=[...input.files];input.value='';
+    if(!files.length)return;
+    if(files.length>2||files.some(f=>!f.name.toLowerCase().endsWith('.xlsx')||f.size>32*1024*1024))throw Error('Elige hasta dos archivos .xlsx de máximo 32 MB cada uno.');
+    const ranking=files.find(f=>/ranking/i.test(f.name)&&!/productividad/i.test(f.name));
+    const file=files.find(f=>f!==ranking);
+    if(files.length===2&&!ranking)throw Error('Incluye «Ranking» en el nombre del segundo archivo.');
     notify('Validando totales y coordinaciones…');
-    const r=await readProductivity(await file.arrayBuffer());
     const result=await rpc('list');
+    const base=file?await readProductivity(await file.arrayBuffer()):(await rpc('read',{scope:'Gerencia'})).report;
+    if(!base)throw Error('Selecciona el Excel de productividad junto con el ranking.');
+    if(!ranking&&result.versions[base.cut]){
+      const previous=await rpc('read',{scope:'Gerencia',cut:base.cut});
+      if(previous.report?.ranking)throw Error('Este corte tiene un ranking. Inclúyelo para mantener las UF oficiales.');
+    }
+    if(ranking){
+      base.rankCut=el('rankCut').value||base.rankCut||base.cut;
+      if(base.rankCut<base.cut)throw Error('El ranking debe cubrir al menos el corte de productividad.');
+    }
+    const r=ranking?await readRanking(base,await ranking.arrayBuffer()):base;
     if(token!==session)return;
     versions=result.versions;preview=r;
     const replace=versions[r.cut];
     el('preview').innerHTML=`<h2>Revisa antes de publicar</h2>${dates(r)}
-      ${table(['Unidad','Ejecutivos','Cero venta','Negocios','UF','Productividad','Activación'],
+      ${table(['Unidad','Ejecutivos','Cero venta','Negocios',...(r.ranking?.map(p=>monthName(p.month)+' · UF netas')||['UF dotación'])],
         [...Object.entries(r.units),['Santa Clara',Object.values(r.units).flat()]].map(([name,groups])=>{
           const m=summarize(groups);
-          return tr([name,m.count,m.zeros,m.sales,fmt(m.uf),fmt(m.productivity),pct(m.activation)]);
+          return tr([name,m.count,m.zeros,r.ranking?fmt(officialSales(groups,r.month)):m.sales,...(r.ranking?rankingCells(r,groups):[fmt(m.uf)])]);
         }).join(''))}
+      ${rankNote(r,Object.values(r.units).flat())}
       <form id="publish" class="prod-form"><button class="primary">${replace?'Reemplazar corte':'Publicar para los equipos'}</button></form>`;
     notify('');
     bind('publish',async()=>{
-      if(!preview||token!==session)return;
+      if(preview!==r||token!==session)return;
       if(replace&&!confirm('¿Reemplazar los datos publicados del '+showDay(r.cut)+' para las tres unidades?'))return;
-      const saved=await rpc('publish',{report:preview,version:replace});
+      const saved=await rpc('publish',{report:r,version:replace});
+      if(preview!==r)return;
       if(token!==session)return;
       versions[r.cut]=saved.version;
       preview=null;
@@ -132,36 +151,101 @@ async function consoleView(){
   if(session===token){versions=result.versions;update();}
 }
 
+const rankingCells=(r,groups)=>r.ranking?.map(p=>fmt(rankedUf(groups,p.month)))??[];
+function rankNote(r,groups){
+  if(!r.ranking)return '<p class="sc-foot">Sin ranking cargado. Las UF corresponden solo a ejecutivos de la dotación.</p>';
+  return r.ranking.map(p=>{
+    const difference=Math.round(100*(rankedUf(groups,p.month)-(rankedUf(groups,p.month,true)??0)))/100;
+    return difference?`<p class="sc-foot"><b>${monthName(p.month)}</b> · Diferencia entre el total de unidades y los equipos visibles del ranking · ${fmt(difference)} UF. Se conserva el total de unidades.</p>`:'';
+  }).join('');
+}
+function alertPill(label){
+  const color=({Verde:'green',Amarilla:'yellow',Roja:'red'})[label]||'';
+  return `<span class="sc-pill ${color}">${esc(label||'—')}</span>`;
+}
+const htmlRow=(cells,cls='')=>`<tr class="${cls}">${cells.map(v=>`<td>${v}</td>`).join('')}</tr>`;
+const groupName=g=>`${esc(g.name)}<small>${esc([g.team,g.unit].filter(Boolean).join(' · '))}</small>`;
+function groupTable(groups){
+  const head=['Coordinador','Dotación','Rojas','Amarillas','Verdes','Nuevos','Negocios','Cero ventas',
+    ...(report.ranking?.map(p=>monthName(p.month)+' · UF')||['UF dotación'])];
+  const rows=groups.map(g=>{
+    const m=summarize([g]);
+    const count=label=>m.people.some(p=>p.alert)?m.people.filter(p=>p.alert?.startsWith(label)).length:'—';
+    return htmlRow([
+      `<button class="sc-link" data-group="${g.index}">${groupName(g)}</button>`,m.count,
+      ...['Roja','Amarilla','Verde','Nuevo'].map((label,i)=>`<span class="sc-pill ${['red','yellow','green',''][i]}">${count(label)}</span>`),
+      report.ranking?fmt(officialSales([g],report.month,true)):m.sales,m.zeros?`<button class="sc-link" data-zero-group="${g.index}">${m.zeros}</button>`:0,
+      ...(report.ranking?.map(p=>fmt(g.rank?.[p.month]?.uf))||[fmt(m.uf)])]);
+  }).join('');
+  return table(head,rows);
+}
+function executiveTable(groups,query){
+  const headings=(report.prodMonths||[report.prodMonth]).map(m=>monthName(m).slice(0,3)+'.');
+  const rows=groups.map(g=>g.people.filter(p=>normalized(p.name+' '+g.name+' '+(g.team||'')).includes(query)).map(p=>htmlRow([
+    `${esc(p.name)}<small>${esc(g.team||g.name)} · ${esc(g.unit)}</small>`,
+    ...(p.series||[p.productivity]).map(v=>v==null?'n.a.':fmt(v)),pct(p.sauce==null?null:p.sauce*100),
+    alertPill(p.alert),p.zero?'<b class="prod-zero">Sí</b>':'No',p.last?showDay(p.last):'Sin venta',
+    p.last?fmt(p.days??(Date.parse(report.cut)-Date.parse(p.last))/86400000):'Sin venta',fmt(p.uf),esc(g.name)
+  ])).join('')).join('');
+  return rows?table(['Ejecutivo',...headings,'SAUCE','Alerta al cierre','Cero venta','Última venta válida','Días sin vender','UF del mes','Coordinador'],rows):'';
+}
+function zeroTable(groups,query){
+  return [...new Set(groups.map(g=>g.unit))].map(unit=>{
+    let n=0;
+    const rows=groups.filter(g=>g.unit===unit).map(g=>{
+      const people=g.people.filter(p=>p.zero&&normalized(p.name+' '+g.name+' '+(g.team||'')).includes(query));
+      n+=people.length;
+      return people.map((p,i)=>`<tr>${i===0?`<td rowspan="${people.length}">${groupName(g)}</td><td rowspan="${people.length}"><b class="prod-zero">${people.length}</b></td>`:''}
+        <td>${esc(p.name)}</td><td>${p.last?showDay(p.last):'Sin venta'}</td><td>${fmt(p.days)}</td></tr>`).join('');
+    }).join('');
+    return n?`<h2>${esc(unit)} · ${esc(UNITS[unit])} · ${n} en cero</h2>${table(['Coordinador','Cero ventas','Ejecutivo','Última venta válida','Días sin vender'],rows)}`:'';
+  }).join('');
+}
 function draw(selected,datesList){
   const units=Object.entries(report.units).filter(([key])=>!selected||key===selected);
-  const groups=units.flatMap(([key,list])=>list.map(g=>({...g,unit:key})));
+  const groups=units.flatMap(([key,list])=>list.map(g=>({...g,unit:key}))).map((g,index)=>({...g,index}));
   const m=summarize(groups);
+  const ranked=!!report.ranking;
+  const modeNames={teams:'Equipos',people:'Ejecutivos',zero:'Cero ventas'};
+  let mode='teams';
   frame(`<div class="toolbar"><label>Corte de ventas<select id="cut">${options(datesList.map(day=>[day,showDay(day)]),report.cut)}</select></label>
     ${manager?`<label>Unidad<select id="unit"><option value="">Santa Clara</option>${options(Object.keys(report.units),selected)}</select></label>`:''}</div>
     ${dates(report)}
-    ${cards([['Ejecutivos',m.count],['Cero venta',m.zeros],['Negocios',m.sales],['UF del mes',fmt(m.uf)],['Productividad',fmt(m.productivity)],['Activación',pct(m.activation)]])}
-    <small>Fuente · Excel de productividad. La activación divide los vendedores con venta al corte por la dotación promedio. Cero venta sigue la clasificación de la planilla.</small>
-    ${manager&&!selected?charts(units.map(([name,list])=>({name,...summarize(list)})),[['UF del mes','uf'],['Cero venta','zeros'],['Activación','activation','%']]):''}
-    <h2>Detalle por coordinador</h2>
-    <div class="toolbar"><label>Buscar por nombre<input type="search" id="find" placeholder="Ejecutivo o coordinador"></label>
-    <label><input type="checkbox" id="zero"> Solo cero venta</label></div><div id="groups"></div>`,true);
+    ${cards([['Ejecutivos',m.count],['Cero venta',m.zeros],...(ranked?[['Negocios reales',fmt(officialSales(groups,report.month))]]:[]),...(ranked?report.ranking.map(p=>[monthName(p.month)+' · UF netas',fmt(rankedUf(groups,p.month))]):[['Negocios',m.sales],['UF dotación',fmt(m.uf)]])])}
+    ${rankNote(report,groups)}
+    ${manager&&!selected?charts(units.map(([name,list])=>{
+      const summary=summarize(list);
+      return {name,...summary,sales:ranked?officialSales(list,report.month):summary.sales,uf:ranked?rankedUf(list,report.month):summary.uf};
+    }),[['UF del mes','uf'],['Cero ventas','zeros'],['Negocios del mes','sales']]):''}
+    <nav class="sc-switch" aria-label="Vista de productividad">${Object.entries(modeNames).map(([id,label])=>`<button data-mode="${id}">${label}</button>`).join('')}</nav>
+    <div class="toolbar">
+    <label>Coordinador<select id="coord"><option value="">Todos</option>${options(groups.map(g=>[String(g.index),g.name+(g.team?' · '+g.team:'')]),'')}</select></label>
+    <label>Buscar por nombre<input type="search" id="find" placeholder="Ejecutivo o coordinador"></label>
+    </div><div class="sc-surface" id="groups"></div>
+    <p class="sc-foot" id="explain"></p>`,true);
   function filter(){
-    const q=normalized(el('find').value.trim()),zero=el('zero').checked;
-    let count=0;
-    const items=groups.map(g=>{
-      const people=g.people.filter(p=>(!zero||p.zero)&&normalized(g.name+' '+p.name).includes(q));
-      if(!people.length)return '';
-      count+=people.length;
-      const a=summarize([g]);
-      return `<details class="group" ${q||zero?'open':''}><summary>${manager?esc(g.unit)+' · ':''}${esc(g.name)} · ${people.length} de ${a.count} visibles
-        <br><small>Equipo completo · ${a.zeros} en cero · ${fmt(a.uf)} UF · Productividad ${fmt(a.productivity)} · Activación ${pct(a.activation)}</small></summary>
-        ${table(['Ejecutivo','Estado','Última venta válida','Negocios','UF','Productividad','3 meses','6 meses','12 meses'],people.map(p=>
-          tr([p.name,p.zero?'Cero venta':'Ventas',p.last?showDay(p.last):'Sin venta',p.sales,fmt(p.uf),fmt(p.productivity),fmt(p.p3),fmt(p.p6),fmt(p.p12)])).join(''))}</details>`;
-    }).join('');
-    el('groups').innerHTML=`<p>${count} de ${m.count} ejecutivos</p>`+items;
+    const q=normalized(el('find').value.trim());
+    const list=groups.filter(g=>el('coord').value===''||String(g.index)===el('coord').value);
+    const filtered=list.filter(g=>normalized([g.name,g.team,...g.people.map(p=>p.name)].join(' ')).includes(q));
+    const html=mode==='zero'?zeroTable(list,q):mode==='people'?executiveTable(list,q):filtered.length?groupTable(filtered):'';
+    el('groups').innerHTML=html||'<p>No hay coincidencias para este filtro.</p>';
+    for(const b of root.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.mode));
+    el('explain').textContent=mode==='teams'?'Selecciona un coordinador para ver a sus ejecutivos o la cifra en cero para ver sus nombres. El guion indica que el equipo no figura en ese ranking.':
+      mode==='people'?'La productividad corresponde a los cuatro meses indicados. «n.a.» indica un mes no aplicable. Las UF individuales corresponden a la dotación del Excel de productividad.':
+      'Se muestran las personas clasificadas como cero venta en el corte seleccionado.';
   }
-  el('find').oninput=el('zero').onchange=filter;
-  filter();
+  for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;filter();};
+  el('groups').onclick=e=>{
+    const b=e.target.closest('[data-group],[data-zero-group]');
+    if(!b)return;
+    mode=b.hasAttribute('data-group')?'people':'zero';
+    el('coord').value=b.dataset.group??b.dataset.zeroGroup;
+    el('find').value='';
+    filter();
+    root.querySelector('[data-mode][aria-pressed="true"]').scrollIntoView({block:'nearest'});
+  };
+  el('find').oninput=el('coord').onchange=filter;
+  filter();drawCharts(root);
   if(manager)el('unit').onchange=e=>draw(e.target.value,datesList);
   bind('cut',async input=>{await read(input.value,selected);},'change');
   chat?.remove();

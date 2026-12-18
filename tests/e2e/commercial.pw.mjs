@@ -325,7 +325,9 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await publicForm.close();
     await page.getByRole('button',{name:'Cerrar',exact:true}).click();
     await page.locator('nav button').filter({hasText:'Entrevistas'}).click();
-    const received = page.getByRole('row').filter({hasText:'Coordinación dos'});
+    await expect(page.locator('.sc-week .sc-surface')).toContainText('5,25');
+    await expect(page.locator('.sc-week canvas').first()).toBeVisible();
+    const received = page.getByRole('row').filter({hasText:'Coordinación dos',has:page.getByRole('button',{name:'Revisar respuesta'})});
     await expect(received).toContainText('Recibido');
     await received.getByRole('button',{name:'Revisar respuesta'}).click();
     await expect(page.getByRole('dialog')).toContainText('Ejecutivo de Coordinación dos');

@@ -22,6 +22,7 @@ import {
   table,
   empty,
 } from './model.js';
+import { drawCharts } from './charts.js';
 import { view, tr, roster } from './views.js';
 import { sectionKeys } from './sections.js';
 import { editor } from './editor.js';
@@ -197,8 +198,24 @@ const render = () => {
     [...(drafts.get(s.week?.id) ?? [])].map(([id, change]) => [id, change.cells]),
   );
   root.innerHTML = view(s);
+  drawCharts(root);
+  if(s.tab===3&&s.week&&s.officialUnit!==s.unit)loadOfficial();
   root.querySelectorAll('[data-form="monthly-goal"]').forEach(restoreFormDraft);
 };
+async function loadOfficial(){
+  const unit=s.unit;
+  if(!unit||s.officialLoading)return;
+  s.officialLoading=true;
+  try{
+    const {report}=await publicRpc('pdr_productivity',{p_action:'read',p_data:{scope:unit}});
+    if(unit!==s.unit)return;
+    const changed=s.officialUnit!==unit||JSON.stringify(s.official)!==JSON.stringify(report);
+    s.officialUnit=unit;s.official=report;
+    if(s.tab===3&&changed)render();
+  }catch{ /* La vista semanal sigue disponible sin el ranking. */ }
+  finally{s.officialLoading=false;}
+}
+setInterval(()=>{if(s.tab===3&&s.week&&!document.hidden)loadOfficial();},90000);
 const projectionKey = () => 'projection:' + s.week?.id;
 function restoreProjectionDraft() {
   if (!publicWorkspace || !s.week || s.week.closed) return;

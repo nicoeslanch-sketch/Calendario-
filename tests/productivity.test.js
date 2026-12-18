@@ -1,17 +1,20 @@
 import {expect,test} from 'vitest';
 import {parseProductivity,summarize} from '../src/commercial/productivity-model.js';
 import {createReportChat} from '../src/commercial/chat.js';
+import {actuals,officialSales} from '../src/commercial/actuals.js';
+import {compareWeek} from '../src/commercial/comparison.js';
+import {applyRanking,rankedUf} from '../src/commercial/ranking.js';
 import {UNITS} from '../src/commercial/model.js';
 
 function workbook(){
   const cell=v=>({v});
   const row=(i,values)=>Object.fromEntries(Object.entries(values).map(([key,v])=>[key+i,cell(v)]));
   const Dashboard={D4:cell(46373),H4:cell(46360),D5:cell(46357),B6:cell('Todos'),D6:cell('Todos'),H6:cell('Todos'),...row(11,{A:3,E:1,I:2,M:1})};
-  const Ejecutivos=row(8,{A:'RUT',B:'Ejecutivo',C:'Coordinador',D:'Jefe de ventas',I:46327,M:'Negocios mes',N:'Cero venta',O:'Última venta válida',T:'UF del mes'});
+  const Ejecutivos=row(8,{A:'RUT',B:'Ejecutivo',C:'Coordinador',D:'Jefe de ventas',F:46235,G:46266,H:46296,I:46327,J:'SAUCE',K:'Alerta al cierre',P:'Días sin vender',M:'Negocios mes',N:'Cero venta',O:'Última venta válida',T:'UF del mes'});
   const Equipos=row(8,{A:'Tipo',B:'Responsable',C:'Jefe de ventas',D:'Dotación actual',H:46357,AJ:'Dotación promedio al corte',AK:'Vendieron al corte'});
   Object.values(UNITS).forEach((head,i)=>{
     const name=['Carla','Patricia','Sebastián'][i],zero=i===1;
-    Object.assign(Ejecutivos,row(9+i,{A:'id'+i,B:['Camila Rosas','Díaz Juana','Camila Suárez'][i],C:name,D:head,I:1,M:zero?0:1,N:zero?'Cero Venta':'Ventas',O:zero?'Sin venta':46365,Q:1,R:1,S:1,T:zero?0:i?100.2:110.1}));
+    Object.assign(Ejecutivos,row(9+i,{A:'id'+i,B:['Camila Rosas','Díaz Juana','Camila Suárez'][i],C:name,D:head,F:'n.a.',G:1,H:0,I:1,J:0.286,K:'Amarilla',P:zero?'Sin venta':8,M:zero?0:1,N:zero?'Cero Venta':'Ventas',O:zero?'Sin venta':46365,Q:1,R:1,S:1,T:zero?0:i?100.2:110.1}));
     const control={D:1,U:zero?0:1,V:zero?1:0,W:1};
     Object.assign(Equipos,row(9+i,{A:'Coordinador',B:name,C:head,...control,H:zero?0:1/(i+1),AJ:i+1,AK:zero?0:1}),row(65+i,{A:'Jefe',B:head,...control}));
   });
@@ -49,4 +52,45 @@ test('conversa sobre el corte, conserva equipo, evita ambigüedad y corrige erro
   expect(ask('qué jefe lleva más UF').split('\n')[1]).toContain('PIONEROS · 110,1 UF');
   expect(ask('ranking de ejecutivos por uf').split('\n')[1]).toContain('Camila Rosas · 110,1 UF');
   expect(chat.ask('y en olimpo',{report:{...report,units:{MATRIX:report.units.MATRIX}}})).toContain('solo puedo consultar MATRIX');
+});
+
+test('las UF netas usan el ranking de unidades una sola vez, sin sumar los ejecutivos',()=>{
+  const report=parseProductivity(workbook());
+  expect(report.units.MATRIX[0].people[0]).toMatchObject({series:[null,1,0,1],sauce:0.286,alert:'Amarilla',days:null});
+  Object.values(report.units).forEach(groups=>{groups[0].name+=' Pérez';});
+  const cell=v=>({v});
+  function month(start,end){
+    const sheet={B1:cell(start),D1:cell(end),R2:cell('Unidad'),S2:cell('UF'),R13:cell('Equipo'),S11:cell(650.55)};
+    Object.entries(report.units).forEach(([u,groups],i)=>{
+      sheet['R'+(3+i)]=cell(u);sheet['S'+(3+i)]=cell([300.55,200,150][i]);
+      sheet['AU'+(2+i)]=cell(groups[0].name);sheet['AV'+(2+i)]=cell('Equipo '+i);
+      sheet['R'+(14+i)]=cell('Equipo '+i);sheet['S'+(14+i)]=cell([300.55,199,-20][i]);
+    });
+    return sheet;
+  }
+  const book={Sheets:{'Ranking Noviembre':month(46331,46360),'Ranking Diciembre':month(46361,46391)}};
+  const r=applyRanking(report,book);
+  const groups=Object.values(r.units).flat();
+  expect(rankedUf([...groups,groups[0]],r.month)).toBe(650.55);
+  expect(rankedUf(groups,'2026-11',true)).toBe(479.55);
+  const chat=createReportChat();
+  expect(chat.ask('UF en diciembre',{report:r})).toContain('650,55 UF');
+  expect(chat.ask('UF de MATRIX en noviembre',{report:r})).toContain('200 UF');
+  expect(chat.ask('UF de Patricia Pérez',{report:r})).toContain('199 UF');
+  expect(chat.ask('UF de Sebastián Pérez',{report:r})).toContain('-20 UF');
+  book.Sheets['Ranking Diciembre'].S11.v=2;
+  expect(()=>applyRanking(report,book)).toThrow(/no cuadran/);
+});
+test('separa la meta, lo planificado y lo informado del resultado oficial y respeta el corte',()=>{
+  const days={'2026-12-05':{uf:500,sales:5},'2026-12-07':{uf:32.002,sales:2},'2026-12-08':{uf:-2.008,sales:0}};
+  const period={start:'2026-12-05',end:'2027-01-04',month:'2026-12'};
+  const groups=[{name:'Ávila Sofía',teamDays:days,officialDays:days,rank:{'2026-12':{...period,reconciled:true}}}];
+  const report={ranking:[period],cut:'2026-12-08',units:{MATRIX:groups}};
+  const week={start_date:'2026-12-07',end_date:'2026-12-13',target:95,catalog:[],forms:[{name:'Sofía Ávila',id:'a',approved:[],projection:{'MALL:p':4,'MALL:r':3,ufPlan:81,ufReal:42}}]};
+  expect(compareWeek(report,'MATRIX',week)).toMatchObject({actual:{uf:29.99,sales:2,partial:true},goal:95,plan:81,plannedSales:4,reported:42,reportedSales:3});
+  expect(actuals(report,'MATRIX','2026-12-05','2026-12-05','Sofia Avila')).toMatchObject({uf:500,sales:5,partial:false});
+  expect(actuals(report,'MATRIX','2026-12-06','2026-12-06')).toMatchObject({uf:0,sales:0});
+  expect(actuals(report,'MATRIX','2026-12-09','2026-12-15')).toBeNull();
+  expect(actuals(report,'MATRIX','2026-12-04','2026-12-11')).toBeNull();
+  expect(officialSales(groups,'2026-12')).toBe(7);
 });
