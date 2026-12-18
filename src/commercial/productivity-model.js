@@ -1,7 +1,7 @@
 import { UNITS, ratio } from './model.js';
 import { sumUf } from './uf-daily.js';
 
-const plain=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
+export const plain=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().replace(/[^A-Z0-9]+/g,' ').trim();
 const isNum=v=>typeof v==='number' && Number.isFinite(v);
 function unitOf(value,ref){
   const tokens=plain(value).split(' ');
@@ -9,7 +9,7 @@ function unitOf(value,ref){
   if(found.length!==1)throw Error('No se reconoce la jefatura en '+ref+'. Revisa la planilla.');
   return found[0][0];
 }
-function date(value,ref){
+export function date(value,ref){
   if(!isNum(value)||value<36526||value>73050)throw Error('Fecha inválida en '+ref+'.');
   return new Date((Math.floor(value)-25569)*86400000).toISOString().slice(0,10);
 }
@@ -45,7 +45,11 @@ export function parseProductivity(book){
     for(const [col,title] of Object.entries(cols))if(plain(read(col+'8'))!==plain(title))throw Error('No se encontró la columna «'+title+'» en '+col+'8.');
   }
   const cut=date(d('D4'),'Dashboard D4'),prodCut=date(d('H4'),'Dashboard H4'),month=date(d('D5'),'Dashboard D5').slice(0,7);
-  const prodMonth=date(e('I8'),'Ejecutivos I8').slice(0,7);
+  const monthly=['F','G','H','I'];
+  const prodMonths=monthly.map(key=>date(e(key+'8'),'Ejecutivos '+key+'8').slice(0,7));
+  const prodMonth=prodMonths.at(-1);
+  if(new Set(prodMonths).size!==4||prodMonths.some((v,i)=>i&&v<=prodMonths[i-1]))throw Error('Revisa los meses de productividad en F8 a I8.');
+  if(!['SAUCE','SAUSE'].includes(plain(e('J8')))||plain(e('K8'))!=='ALERTA AL CIERRE'||plain(e('P8'))!=='DIAS SIN VENDER')throw Error('Revisa las columnas SAUCE, alerta y días sin vender.');
   if(prodCut>cut||date(g('H8'),'Equipos H8').slice(0,7)!==month)throw Error('Las fechas de corte y el mes de activación no coinciden.');
   if(['B6','D6','H6'].some(c=>plain(d(c))!=='TODOS'))throw Error('Selecciona Todos en los filtros de Dashboard y guarda el Excel.');
   const groups=new Map(),ids=new Set(),heads=new Map();
@@ -80,9 +84,15 @@ export function parseProductivity(book){
     const uf=amount(e('T'+i),'T'+i);
     if(!Number.isInteger(sales)||!['CERO VENTA','VENTAS'].includes(status)||last>cut||
       (sales>0&&(!last||status==='CERO VENTA'))||Math.abs(uf*100-Math.round(uf*100))>0.0001)throw Error('Datos inconsistentes en Ejecutivos, fila '+i+'.');
+    const series=monthly.map(key=>amount(e(key+i),key+i,key!=='I'));
+    const sauce=plain(e('J'+i))==='SIN DATO'?null:amount(e('J'+i),'J'+i);
+    const alert=String(e('K'+i)??'').trim();
+    const days=last?amount(e('P'+i),'P'+i):null;
+    if(!['Roja','Amarilla','Verde','Nuevo (<4 meses)','Sin meses válidos'].includes(alert)||
+       (last&&days!==(Date.parse(cut)-Date.parse(last))/86400000)||(!last&&plain(e('P'+i))!=='SIN VENTA'))
+      throw Error('Revisa la alerta o los días sin vender en la fila '+i+'.');
     group.people.push({name,sales,zero:status==='CERO VENTA',last,uf:Math.round(uf*100)/100,
-      productivity:amount(e('I'+i),'I'+i),p3:amount(e('Q'+i),'Q'+i,true),
-      p6:amount(e('R'+i),'R'+i,true),p12:amount(e('S'+i),'S'+i,true)});
+      productivity:series[3],series,sauce,alert,days});
   }
   function check(list,control,label){
     const m=summarize(list);
@@ -98,7 +108,7 @@ export function parseProductivity(book){
   }
   check(Object.values(units).flat(),[d('A11'),d('I11'),d('M11'),d('E11')],'Dashboard');
   if(!ids.size)throw Error('No hay ejecutivos vigentes en la planilla.');
-  return {cut,prodCut,month,prodMonth,units};
+  return {cut,prodCut,month,prodMonth,prodMonths,units};
 }
 export async function readProductivity(bytes){
   if(!bytes.byteLength||bytes.byteLength>24*1024*1024)throw Error('Elige un Excel de hasta 24 MB.');

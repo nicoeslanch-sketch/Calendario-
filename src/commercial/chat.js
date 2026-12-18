@@ -390,13 +390,15 @@ function nextQuestions(reply,state,scope){
   return follow;
 }
 
+import { officialSales } from './actuals.js';
+import { rankedUf, monthName } from './ranking.js';
 import { summarize } from './productivity-model.js';
 
-const productQuestions=['¿Quiénes siguen en cero?','¿Cuántas UF lleva el equipo?','¿Y la activación por coordinador?','¿Quién lleva más tiempo sin vender?','¿Cómo va la productividad?'];
+const productQuestions=['¿Quiénes siguen en cero?','¿Cuántas UF lleva el equipo?','¿Y las UF por coordinador?','¿Quién lleva más tiempo sin vender?','¿Cómo va la productividad?'];
 function reportTopic(input){
   const q=normalizeQuery(input);
   const tokens=words(q);
-  return tokens.some(w=>near(w,'activacion'))||/\b(cuando.*vendio|no.*han vendido|quien.*sin vender)\b/.test(fold(q))||/\b(cero|ceros|0|sin ventas?|sin vender|no (han |ha |ha[n]? logrado )?(vendido|vendieron|vende|venden|vender)|no (se )?estrena[n]?|ultima[s]? venta[s]?|ultima vez que vendio|cuando vendio|planilla de productividad|excel de productividad)\b/.test(fold(q));
+  return /\b(uf netas|uf reales|negocios reales|ranking oficial|sauce|alerta al cierre)\b/.test(q)||tokens.some(w=>near(w,'activacion'))||/\b(cuando.*vendio|no.*han vendido|quien.*sin vender)\b/.test(fold(q))||/\b(cero|ceros|0|sin ventas?|sin vender|no (han |ha |ha[n]? logrado )?(vendido|vendieron|vende|venden|vender)|no (se )?estrena[n]?|ultima[s]? venta[s]?|ultima vez que vendio|cuando vendio|planilla de productividad|excel de productividad)\b/.test(fold(q));
 }
 export function createReportChat(){
   let last=null,pending=null;
@@ -444,7 +446,7 @@ export function createReportChat(){
       const lastSale=oldest||/ultima.*(venta|vend)|cuando.*vend|hace cuanto/.test(q);
       const metric=lastSale?'last':like('activacion')?'activation':like('productividad')||like('productividades')?'productivity':
         /\b(uf|ufs|u f|unidades de fomento)\b/.test(q)?'uf':zeros?'zero':/\b(ventas?|vendido|negocios|vendieron)\b/.test(q)?'sales':last?.metric;
-      const rest=tokens.filter(w=>w.length>=3&&!stop.has(w)&&!isConversationWord(w)&&
+      const rest=tokens.filter(w=>w.length>=3&&!months.includes(w)&&!['alerta','sauce','netas','oficial','reales'].includes(w)&&!stop.has(w)&&!isConversationWord(w)&&
         !words((personFirst?Object.keys(UNITS):Object.entries(UNITS).flat()).join(' ')).includes(w)&&
         !/^(por|tus|cero|ceros|vend|mes|lleva|tiene|van|ultima|activa|produc|coordi|jefe|cada|equipo|unida|ejecut|vendedor|esta|sigu|aun|sin|han|salido|negocio|tiempo|hace|cuan|quien|muestr|dime|lista|nombres|peor|ranking|trabaja|dias|gente|ventas?|con|toda|no|como|cual|registr|fomento|primera|total|mayor|menor|mas|menos|que|ahora|solo|planilla|excel|general|santa|clara|promedio|detalle|ufs|tienen|llevan)/.test(w));
       const people=groups.flatMap(g=>g.people.map((p,i)=>({...p,group:g.name,unit:g.unit,key:g.key+'/'+i})));
@@ -458,7 +460,7 @@ export function createReportChat(){
         return askWhich(pending.choices);
       }
       if(parts.length&&!matches.length)return 'No encontré ese nombre y cargo en este corte. Prueba con el apellido.';
-      const specific=matches[0];
+      const specific=matches[0]||groups.find(g=>g.team&&(' '+q+' ').includes(' '+fold(g.team)+' '));
       if(!specific&&rest.length&&(/\b(de|para|vendio|ejecutiv[oa]|coordinador[a]?) (?:la |el )?\w+(?: \w+)?$/.test(q)||rest.length===tokens.length)&&rest.includes(tokens.at(-1)))
         return 'No encontré ese nombre en este corte. Prueba con el apellido.';
       if(specific&&/\b(quien es|a que equipo pertenece|con quien trabaja)\b/.test(q)){
@@ -468,8 +470,19 @@ export function createReportChat(){
       const person=specific||(!explicit.length&&!all&&!byGroup&&!byUnit&&!byPerson&&!/mi equipo|todos|completo|quienes|cuantos|cuantas personas/.test(q)?last?.person:null);
       if(!metric&&!person&&!/como|resumen|avance/.test(q))return 'Puedo revisar quiénes van en cero, la última venta, UF, activación y productividad. Prueba con el nombre de un ejecutivo.';
       const mode=metric||'summary';
+      const requested=months.findIndex(m=>tokens.includes(m));
+      const period=requested<0?r.month:r.ranking?.find(p=>Number(p.month.slice(5))===requested+1)?.month;
+      if((mode==='uf'||mode==='sales')&&requested>=0&&(!period||((person&&!person.people||byPerson)&&period!==r.month)))return 'No hay cifras de ese mes para este detalle.';
+      const measures=gs=>{
+        const m=summarize(gs);
+        if(r.ranking){
+          m.uf=rankedUf(gs,period,!!person||byGroup);
+          m.sales=officialSales(gs,period,!!person||byGroup);
+        }
+        return m;
+      };
       last={units,metric:mode,person,cut:r.cut};
-      const prefix='Excel · '+showDay(r.cut)+' · '+(person?describeChoices([person])[0].label:units.join(' y ')||Object.keys(r.units).join(' · '))+'\n';
+      const prefix=(r.ranking&&['uf','sales','summary'].includes(mode)&&(!person||person.people)&&!byPerson?'Ranking · '+monthName(period):'Excel · '+showDay(r.cut))+' · '+(person?describeChoices([person])[0].label:units.join(' y ')||Object.keys(r.units).join(' · '))+'\n';
       const sale=p=>p.last?showDay(p.last):'Sin venta registrada';
       if(person&&!person.people){
         const p=person;
@@ -478,7 +491,7 @@ export function createReportChat(){
       }
       const list=person?[person]:groups;
       const result=gs=>{
-        const m=summarize(gs);
+        const m=measures(gs);
         if(mode==='last'){
           const ordered=m.people.slice().sort((a,b)=>(a.last||'').localeCompare(b.last||''));
           return ordered.map(p=>p.name+' · '+sale(p)).join('\n')||'Sin registros.';
@@ -491,7 +504,7 @@ export function createReportChat(){
         if(mode==='productivity')return 'Productividad · '+fmt(m.productivity)+' ('+r.prodMonth+', corte '+showDay(r.prodCut)+')';
         if(mode==='sales')return fmt(m.sales)+(m.sales===1?' negocio':' negocios');
         if(mode==='uf')return fmt(m.uf)+' UF';
-        return fmt(m.uf)+' UF · '+m.sales+' negocios · '+m.zeros+' en cero · '+pct(m.activation)+' de activación';
+        return fmt(m.uf)+' UF · '+fmt(m.sales)+' negocios · '+m.zeros+' en cero';
       };
       const sorted=(entries,value)=>{
         if(!ranked)return entries;
@@ -504,7 +517,7 @@ export function createReportChat(){
       }
       if((byGroup||byUnit)&&ranked){
         const rows=byUnit?[...new Set(list.map(g=>g.unit))].map(name=>({name,gs:list.filter(g=>g.unit===name)})):list.map(g=>({name:g.name,gs:[g]}));
-        return prefix+sorted(rows,row=>summarize(row.gs)[mode==='zero'?'zeros':mode]).map(row=>row.name+' · '+result(row.gs)).join('\n');
+        return prefix+sorted(rows,row=>measures(row.gs)[mode==='zero'?'zeros':mode]).map(row=>row.name+' · '+result(row.gs)).join('\n');
       }
       if(byUnit)return prefix+[...new Set(list.map(g=>g.unit))].map(unit=>unit+' · '+result(list.filter(g=>g.unit===unit))).join('\n');
       if(byGroup)return prefix+list.map(g=>g.name+' · '+result([g])).join('\n');
@@ -633,7 +646,7 @@ export function mountChat(context,scope='',product=false) {
         log.append(list);
         log.scrollTop=Math.max(0,list.previousElementSibling.offsetTop-8);
       }else{
-        suggestions(prompts,useExcel?['¿Y por coordinador?','¿Y las UF?','¿Y la activación?']:nextQuestions(reply,chat.selection(),scope));
+        suggestions(prompts,useExcel?['¿Y por coordinador?','¿Y las UF?','¿Y los cero ventas?']:nextQuestions(reply,chat.selection(),scope));
         append(reply);
       }
     } catch {

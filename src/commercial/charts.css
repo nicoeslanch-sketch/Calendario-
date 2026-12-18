@@ -1,15 +1,8 @@
-.sc-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:16px;margin-block:18px}
+.sc-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,365px),1fr));gap:16px;margin-block:18px}
 .sc-charts figure{margin:0;background:white;border:1px solid #dbe6e3;border-radius:12px;padding:18px;min-width:0}
-.sc-charts figcaption,.sc-bar,.sc-switch{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.sc-charts figcaption,.sc-switch{display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 .sc-charts figcaption{font-weight:750;font-size:17px}
 .sc-charts figcaption small{color:#415674;font-size:13px}
-.sc-bar{font-size:13px;margin-top:18px;font-variant-numeric:tabular-nums}
-.sc-bar b{overflow-wrap:anywhere}
-.sc-bar div{position:relative;flex:0 0 100%;background:#edf2f4;border-radius:4px}
-.sc-bar i{display:block;height:11px;background:#007358;border-radius:4px}
-.sc-bar:nth-of-type(2) i{background:#276994}
-.sc-bar:nth-of-type(3) i{background:#805532}
-.sc-bar em{position:absolute;top:-3px;height:17px;border-left:2px solid #122c40}
 .sc-switch{justify-content:flex-start;margin-bottom:18px}
 .sc-switch a{margin-left:auto}
 .sc-switch button[aria-pressed=true]{background:#075d49;color:white}
@@ -27,3 +20,81 @@
 .prod-sheet .toolbar{flex-wrap:wrap}
 .prod-sheet h1{overflow-wrap:anywhere}
 @media(max-width:580px){.sc-switch a{margin:6px 0}.prod-form{padding:15px}.sc-charts figure{padding:14px}}
+
+.sc-plot{position:relative;width:100%;margin:12px auto 4px}
+.sc-legend{display:grid;gap:4px;border-top:1px solid #e3eceb;padding-top:10px}
+.sc-legend div,.sc-progress{display:flex;align-items:center;gap:10px;justify-content:space-between;font-variant-numeric:tabular-nums;font-size:13px}
+.sc-legend div span{overflow-wrap:anywhere;color:#475c69}
+.sc-legend div b{white-space:nowrap}
+.sc-progress progress{height:11px;width:76px;accent-color:#08765d}
+.sc-empty{padding:40px 0;color:#506475}
+.sc-charts figure{border:none;border-radius:16px;box-shadow:0 1px 4px #12374114}
+.sc-charts figure:first-child:nth-last-child(2){grid-column:auto}
+.sc-official{display:grid;grid-template-columns:minmax(240px,1fr) minmax(0,2fr);background:linear-gradient(110deg,#0b3b39,#12634f);padding:22px 26px;border-radius:18px;gap:18px;color:white;align-items:center;margin-bottom:20px}
+.sc-official>div>strong{display:block;font-size:clamp(26px,3vw,42px);letter-spacing:-1px}
+.sc-official>div small,.sc-official>div a{color:#d3eee6}
+.sc-official .sc-plot{margin:0}
+.sc-official figure{margin:0;background:white;border-radius:12px;padding:14px;color:#122c40;min-width:0}
+.sc-official figure .sc-legend{display:none}
+.sc-official figcaption{font-size:14px;font-weight:700}
+.sc-official .sc-plot{height:200px!important}
+.sc-official a{display:block;margin-top:12px}
+.sc-official .sc-totals{display:grid;gap:5px;margin-top:14px}
+.sc-totals div{display:flex;gap:15px;justify-content:space-between}
+.commercial .management .stats article,.commercial .sc-week .stats article{background:white;border:1px solid #dbe8e4;border-radius:12px;padding:14px}
+.commercial .management .stats strong,.commercial .sc-week .stats strong{font-size:clamp(18px,1.6vw,26px);color:#09644d}
+.commercial .sc-switch{background:#e7efed;border-radius:12px;padding:5px;width:fit-content;max-width:100%;gap:3px}
+.commercial .sc-switch button{box-shadow:none;min-height:36px;border:none;background:transparent;color:#345062;border-radius:9px}
+.commercial .sc-switch button[aria-pressed=true]{background:#075d49;color:white}
+.commercial .sc-switch a{padding:6px 12px}
+.commercial .sc-switch button:hover{background:#d1e5de;color:#0c3a33}
+.sc-surface{background:white;margin-block:18px;border-radius:14px;overflow:hidden}
+.sc-surface h2{padding:0 14px}
+.sc-surface .scroll{margin:0;max-height:65vh}
+.commercial .sc-surface table th{position:sticky;top:0;z-index:2;background:#e6f1ec;color:#204537}
+.sc-surface td,.sc-surface th{font-variant-numeric:tabular-nums}
+.sc-surface td:first-child{min-width:170px;white-space:normal}
+.sc-surface td small{display:block;font-size:11px}
+.sc-surface tbody tr:hover{background:#f1f9f6}
+.sc-surface .sc-link{background:none;color:#075d49;border:0;padding:0;min-height:0;white-space:normal;text-align:left;text-decoration:underline}
+.sc-surface .sc-unit{font-weight:700;color:#0b5343;background:#edf7f4}
+.sc-pill{display:inline-block;border-radius:7px;background:#ebf1f4;padding:4px 8px;font-size:12px;font-weight:650;white-space:nowrap}
+.sc-pill.red{color:#982731;background:#fce4e4}
+.sc-pill.green{color:#115e40;background:#d9f4e6}
+.sc-pill.yellow{color:#764d05;background:#fff1c7}
+.sc-foot{font-size:13px;line-height:1.5;color:#455b69}
+.sc-trend{display:grid;gap:10px;grid-template-columns:repeat(2,minmax(0,1fr))}
+.sc-trend strong{font-size:23px}
+.prod-sheet .toolbar{gap:12px}
+.prod-sheet .toolbar select{max-width:min(330px,80vw)}
+.prod-sheet .toolbar label{min-width:0}
+.commercial .prod-sheet .stats{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))}
+.commercial .prod-sheet{width:100%;min-width:0}
+@media(max-width:830px){
+.sc-official,.sc-charts{grid-template-columns:1fr}
+.sc-official{padding:15px}
+.commercial .prod-sheet .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+.commercial .sc-switch button{font-size:13px;padding:6px 8px}
+.commercial .sc-surface td:first-child{position:sticky;left:0;min-width:125px;max-width:140px;background:#fff;z-index:1}
+.sc-surface table th:first-child{position:sticky;left:0;z-index:3}
+.sc-surface td small{white-space:normal}
+}
+
+.sc-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));background:#10384a;border-radius:14px;color:#e2eff4;gap:12px;padding:18px;margin-bottom:12px}
+.sc-kpis div{display:grid;gap:4px;font-size:13px}
+.sc-kpis strong{font-size:26px;color:white}
+.commercial .management .sc-switch{flex-direction:row;align-items:center;display:flex;flex-wrap:wrap}
+.commercial .sc-switch button{width:auto}
+.commercial .sc-surface table td{white-space:nowrap}
+.commercial .sc-surface table td:first-child{white-space:normal}
+.commercial .sc-surface table td small{white-space:normal}
+@media(max-width:780px){
+  .commercial .layout:has(.prod-sheet) aside{height:auto;min-height:0;gap:5px;padding:8px 12px}
+  .layout:has(.prod-sheet) aside .sideTitle,.layout:has(.prod-sheet) aside .brand{display:none}
+  .commercial .layout:has(.prod-sheet) aside .identity{margin:0;padding:4px 0}
+  .commercial .layout:has(.prod-sheet) aside .identity a{margin:0}
+  .commercial .prod-sheet .sc-switch{width:100%}
+  .commercial .prod-sheet .sc-switch button{flex:1 1 auto}
+  .commercial .management .sc-switch a{margin:0}
+  .sc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

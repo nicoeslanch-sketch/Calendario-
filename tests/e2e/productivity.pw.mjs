@@ -20,10 +20,10 @@ test('publicación privada y lectura pública con chat por perfil',async({page})
   await expect(page.locator('#file')).toHaveCount(0);
   await page.goto('/?productividad=MATRIX');
   await expect(page.locator('.stats')).toContainText('21,23');
-  await page.locator('#zero').check();
+  await page.getByRole('button',{name:'Cero ventas',exact:true}).click();
   await expect(page.getByText('Camila Díaz')).toBeVisible();
   await expect(page.getByText('Lucas Ríos')).toHaveCount(0);
-  await page.locator('#zero').uncheck();
+  await page.getByRole('button',{name:'Ejecutivos',exact:true}).click();
   await page.locator('#find').fill('rios');
   await expect(page.getByText('13/12/2026')).toBeVisible();
   await page.getByRole('button',{name:'Abrir asistente comercial'}).click();

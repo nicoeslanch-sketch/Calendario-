@@ -8,7 +8,6 @@ import {
   showDay,
   labelWeek,
   totals,
-  approved,
   ratio,
   options,
   statusLabel,
@@ -18,6 +17,7 @@ import {
   empty,
   cards,
 } from './model.js';
+import { weeklyDashboard } from './weekly-dashboard.js';
 import { morning, monthMatrix, groupedHistory } from './overview.js';
 import { projectionMatrix } from './projection.js';
 import { dailyUfView } from './uf-daily-view.js';
@@ -29,7 +29,7 @@ const descriptions = [
   'Entrevistas programadas con coordinadores',
   'Coordinadores, ejecutivos y enlaces de registro',
   'Planificación por coordinador y fuente de venta',
-  'Registro y revisión de gestiones comerciales',
+  'Resumen de la proyección semanal y revisión de formularios',
   'Reuniones, acuerdos y tareas de seguimiento',
   'Consulta cierres y descarga informes consolidados',
 ];
@@ -206,7 +206,7 @@ function projection(s) {
   }
   if(s.team && w) dates.push(['month','Mensual · acumulado']);
   const planDay = dates.some(([day]) => day === s.planDay) ? s.planDay : '';
-  const detail = dates.length ? `<div class="toolbar"><label>Completar proyección<select id="plan-day"><option value="">Semanal · toda la semana</option>${options(dates,planDay)}</select></label></div>
+  const detail = dates.length ? `<p class="sc-foot">P · Negocios proyectados. R · Realizados según el equipo. Las UF y negocios oficiales del ranking se comparan en Entrevistas.</p><div class="toolbar"><label>Completar proyección<select id="plan-day"><option value="">Semanal · toda la semana</option>${options(dates,planDay)}</select></label></div>
     ${w && !w.closed && w.target==null?'<p class="hint">Para definir el objetivo UF, abre Gestionar fechas y edita la semana.</p>':''}
     <p class="hint">Puedes ingresar el total semanal o completar cada día. Al editar un día, la cifra semanal de ese coordinador y columna pasa a ser la suma diaria.</p>` : '';
   const worksheet = planDay==='month' ? detail+monthMatrix(s,w) : w ? detail + projectionMatrix(w, s.projectionChanges,planDay) +
@@ -240,15 +240,9 @@ function projection(s) {
     </div>${sections.map(([id]) => `<div data-projection-pane="${id}" ${s.projectionSection === id ? '' : 'hidden'}>${panes[id]}</div>`).join('')}`;
 }
 function interviews(s) {
-  const w = s.week,
-    all = totals(approved(w));
+  const w=s.week;
   return (
-    cards([
-      ['Entrevistas proyectadas', fmt(all.plan)],
-      ['Realizadas', fmt(all.real)],
-      ['Pendientes', fmt(all.pending)],
-      ['UF vendidas', fmt(all.ufReal)],
-    ]) +
+    weeklyDashboard(w,s.projectionChanges,s.official,s.unit) +
     title('Respuestas de coordinadores',action('inbox','Ver todos los formularios',w.id)) +
     table(['Coordinador','Estado','Gestiones informadas',''],w.forms.map(f=>tr([
       esc(f.name),badge(statusLabel(f)),f.reported.length,action('review','Revisar respuesta',f.id),
