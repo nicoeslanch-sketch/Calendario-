@@ -41,7 +41,12 @@ await db.exec("reset role;update auth.users set email_confirmed_at=now();set rol
 assert.deepEqual((await read('Gerencia')).report,report);
 await db.exec('reset role');
 await db.exec(readFileSync('supabase/migrations/20261218194421_public_productivity_profiles.sql','utf8'));
+await db.exec(readFileSync('supabase/migrations/20261218195915_productivity_admin_safe_updates.sql','utf8'));
 await db.exec('set role anon');
+const second=await rpc('login',{password:'test'});
+assert.ok(second.token);
+assert.equal((await rpc('list',second)).versions[report.cut] != null,true);
+assert.ok((await rpc('logout',second)).ok);
 assert.deepEqual((await read('MATRIX')).report.units,{MATRIX:[1]});
 assert.deepEqual((await read('OLIMPO')).report.units,{OLIMPO:[3]});
 assert.deepEqual((await read('Gerencia')).report,report);
