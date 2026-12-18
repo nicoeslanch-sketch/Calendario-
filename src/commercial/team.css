@@ -25,3 +25,10 @@
 .commercial .pdr-assistant .prompts{padding-bottom:0}
 .commercial .layout main{padding-bottom:90px}
 @media(max-width:700px){.commercial .management{padding:12px 12px 86px}.commercial .management .group{padding:10px}.commercial .management .stats{grid-template-columns:repeat(2,minmax(0,1fr))}.commercial .panel-actions{padding-right:60px}}
+
+.management .page-context{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 16px}
+.commercial .pdr-assistant header .chat-reset{font-size:.8rem;text-decoration:underline;text-underline-offset:3px;margin-left:auto}
+.commercial .pdr-assistant header small{display:block;color:#cdf4e0;margin-top:3px}
+.commercial .pdr-assistant [role=log]{overflow-anchor:none}
+.commercial .pdr-assistant .prompts{overflow-x:auto}
+.commercial .pdr-assistant form button:disabled{opacity:.6}

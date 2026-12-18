@@ -86,3 +86,9 @@ main{width:min(1220px,93%);margin:auto;min-height:calc(100vh - 230px);padding:44
 .minute-more>div{position:absolute;bottom:calc(100% + 5px);left:0;min-width:max-content;display:grid;gap:3px;padding:5px;background:#fff;border:1px solid var(--line);border-radius:8px;box-shadow:0 6px 16px #173f321a}
 .minute-more>div>.button{justify-content:flex-start;border-color:transparent}
 @media(max-width:700px){.folder-visibility{margin-inline:18px}}
+
+.portal .portal-manager{background:linear-gradient(130deg,#103449,#095842);border-color:#14554a;color:white}
+.portal .portal-manager small,.portal .portal-manager svg{color:#c4f2db}
+.portal .portal-manager span{margin-top:auto;font-size:.84rem;font-weight:650}
+.portal .portal-manager:focus-visible{outline:3px solid #209667;outline-offset:2px}
+@media(max-width:420px){.portal .portal-manager{padding:15px 12px}}

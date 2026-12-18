@@ -125,10 +125,16 @@ function milestonesView() {
 function loginView() {
   const teams = [['PIONEROS', 'Rodolfo Bravo'], ['MATRIX', 'Mauricio Segura'], ['OLIMPO', 'Manuel Olmedo']];
   const glyph = '<span class="portal-person" aria-hidden="true"></span>';
-  return `<section class="portal-hero"><h1>Workspace Comercial PDR</h1><p>Selecciona tu perfil para continuar. <a href="/?gerencia" style="color:#086348">Visión general de gerencia →</a></p></section>
+  return `<section class="portal-hero"><h1>Workspace Comercial PDR</h1><p>Selecciona tu perfil para continuar.</p></section>
     <section class="portal-grid" aria-label="Perfiles del Workspace">
       ${state.profiles.map((p) => `<button type="button" data-profile="${esc(p.id)}" class="portal-card">${glyph}
         <strong>${esc(p.name)}</strong><small>${p.locked ? 'Acceso con contraseña' : 'Acceso directo'}</small></button>`).join('')}
+      <a class="portal-card portal-manager" href="/?gerencia">
+        <svg width="32" height="32" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <rect x="3" y="4" width="26" height="24" rx="4"/><path d="M10 22v-5m6 5V10m6 12v-8"/>
+        </svg>
+        <strong>Gabriel De Luca</strong><small>Gerente · Santa Clara</small><span>Visión general →</span>
+      </a>
       ${teams.map(([unit, name]) => `<article class="portal-card portal-team">
         <a class="portal-team-main" href="/?unidad=${unit}&amp;publico=1">${glyph}<strong>${name}</strong><small>${unit}</small></a>
         <a class="portal-team-work" href="/?unidad=${unit}" aria-label="Acceso privado a ${unit}">Acceso privado</a>

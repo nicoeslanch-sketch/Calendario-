@@ -8,7 +8,7 @@ import './team.css';
 
 const root=document.querySelector('#app');
 document.body.classList.add('commercial');
-document.title='Gerencia · Santa Clara';
+document.title='Gabriel De Luca · Gerencia Santa Clara';
 let teams=[], month='', range='', confirmed=false, loading=false;
 async function rpc(name,args) {
   const response=await fetch(new URL('/rest/v1/rpc/'+name,import.meta.env.VITE_SUPABASE_URL),{
@@ -55,7 +55,7 @@ function render(){
   const close=all.some(m=>m.items.some(i=>i.missingSales))?null:ratio(sum('sales'),sum('real'));
   const periods=new Set(teams.map(t=>t.periods.find(p=>p.month===month)).map(p=>p?.start+'/'+p?.end));
   root.innerHTML=`<main class="management"><header class="page-context"><a href="/?inicio">← Perfiles</a><span>Santa Clara · Actualizado ${new Date().toLocaleTimeString('es-CL')}</span></header>
-    <div class="page-title"><div><h1>Visión general</h1><p>Gerencia comercial · Pioneros, Matrix y Olimpo</p></div></div>
+    <div class="page-title"><div><h1>Visión general</h1><p>Gabriel De Luca · Gerente de Santa Clara</p></div></div>
     <div class="toolbar"><label>Mes comercial<select id="month">${options([...months].sort().reverse(),month)}</select></label>
     <label>Semana<select id="range"><option value="">Mes completo</option>${options([...weeks].sort(),range)}</select></label>
     <label>Datos<select id="confirmed">${options([['all','Con recibidos'],['yes','Aprobados y ajustes']],confirmed?'yes':'all')}</select></label></div>
@@ -92,4 +92,4 @@ root.innerHTML='<main class="access">Consultando las tres unidades…</main>';
 refresh();
 setInterval(refresh,30000);
 window.addEventListener('focus',refresh);
-mountChat(async()=>({teams:await load(),month,range,confirmed}));
+mountChat(async()=>({teams:await load(),month,range,confirmed}), 'Gerencia');
