@@ -241,6 +241,7 @@ function projection(s) {
 }
 function interviews(s) {
   const w=s.week;
+  if(!w)return weeklyDashboard(null,{},s.official,s.unit);
   return (
     weeklyDashboard(w,s.projectionChanges,s.official,s.unit) +
     title('Respuestas de coordinadores',action('inbox','Ver todos los formularios',w.id)) +
@@ -333,7 +334,7 @@ function history(s) {
 }
 function view(s) {
   const renderer = [calendar, roster, projection, interviews, minutes, history][s.tab];
-  const content = (s.tab === 3 || s.tab === 4) && !s.week
+  const content = s.tab === 4 && !s.week
     ? empty('Elige «Crear semana» en el selector de Semana.')
     : renderer(s);
   return shell(
