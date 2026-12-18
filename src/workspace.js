@@ -185,6 +185,7 @@ function openMinute(id) {
 function modalView() {
   if (!state.modal) return '';
   let content = '';
+  if (state.modal === 'choose') content = `<div class="compact-form"><span class="eyebrow">NICOLÁS ALBORNOZ</span><h2>¿Dónde quieres entrar?</h2><button class="button primary" data-profile="nicolas" data-enter-work>Entrar a espacio de trabajo</button><a class="button" href="/?administracion">Entrar como administrador</a></div>`;
   if (state.modal === 'pin') content = `<form id="pin-form" class="compact-form"><span class="eyebrow">ACCESO AL PERFIL</span><h2>${esc(person(state.pendingProfile)?.name)}</h2><p>Ingresa la contraseña para abrir tu espacio.</p><label>Contraseña<input name="pin" type="password" inputmode="numeric" autocomplete="current-password" required maxlength="100" autofocus></label><button class="button primary" ${state.busy ? 'disabled' : ''}>${state.busy ? 'Entrando…' : 'Entrar al perfil'}</button><p class="form-error" role="alert">${esc(state.modalError)}</p></form>`;
   if (state.modal === 'profile') content = `<form id="profile-form" class="compact-form"><span class="eyebrow">EL EQUIPO CRECE</span><h2>Agregar integrante</h2><label>Nombre y apellido<input name="name" required minlength="2" maxlength="100" autofocus></label><p>El nuevo integrante tendrá un perfil con acceso directo, como Tomás.</p><button class="button primary" ${state.busy ? 'disabled' : ''}>Agregar perfil</button></form>`;
   if (state.modal === 'minute') content = minuteEditor();
@@ -286,6 +287,12 @@ root.addEventListener('click', async (event) => {
     if (target.dataset.profile) {
       const p = person(target.dataset.profile);
       if (state.modal === 'minute') rememberDraft();
+      if (p.id === 'nicolas' && !target.hasAttribute('data-enter-work')) {
+        state.modal = 'choose';
+        render();
+        root.querySelector('[data-enter-work]')?.focus();
+        return;
+      }
       if (p.locked) { state.pendingProfile = p.id; state.modal = 'pin'; state.modalError = ''; render(); document.querySelector('[name="pin"]')?.focus(); }
       else {
         state.busy = true;

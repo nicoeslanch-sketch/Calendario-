@@ -1,5 +1,7 @@
 const params = new URLSearchParams(location.search);
-if (params.has('gerencia')) {
+if (params.has('administracion') || params.has('productividad')) {
+  import('./commercial/productivity.js');
+} else if (params.has('gerencia')) {
   import('./commercial/management.js');
 } else if (params.has('ayuda')) {
   import('./commercial/help.js');

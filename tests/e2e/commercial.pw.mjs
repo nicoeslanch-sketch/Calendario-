@@ -133,7 +133,13 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(page.getByRole('heading', {name:'Workspace Comercial PDR'})).toBeVisible();
     await expect(page.locator('.portal-card')).toHaveCount(8);
     await page.screenshot({path:testInfo.outputPath('portada.png')});
+    await page.locator('[data-profile="nicolas"]').click();
+    await expect(page.getByRole('link',{name:'Entrar como administrador'})).toHaveAttribute('href','/?administracion');
+    await page.getByRole('button',{name:'Entrar a espacio de trabajo'}).click();
+    await expect(page.locator('#pin-form')).toBeVisible();
+    await page.locator('.dialog-close').click();
     await page.getByRole('link', {name:'Manuel Olmedo OLIMPO'}).click();
+    await expect(page.getByRole('button',{name:'Productividad y 0 ventas'})).toBeVisible();
     await expect(page.getByRole('button',{name:'Enlace de trabajo'})).toBeVisible();
     const assistant=page.getByRole('button',{name:'Abrir asistente comercial'});
     await expect(assistant.locator('img')).toHaveAttribute('src','/icons/parque-del-recuerdo.png');
@@ -353,6 +359,10 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(manager.locator('vite-error-overlay')).toHaveCount(0);
     await manager.locator('#month').selectOption('2026-12');
     await expect(manager.locator('.management .stats')).toContainText('30,75');
+    await manager.getByRole('button',{name:'Panel gráfico'}).click();
+    await expect(manager.locator('.sc-charts figure')).toHaveCount(6);
+    await expect(manager.locator('.sc-charts figure').first()).toContainText('30,75');
+    await manager.getByRole('button',{name:'Resumen',exact:true}).click();
     await manager.locator('details[data-key="OLIMPO"] > summary').click();
     await manager.locator('details[data-key="OLIMPO"] details summary').filter({hasText:'Coordinación dos'}).click();
     await expect(manager.getByText('Ejecutivo de Coordinación dos',{exact:true})).toBeVisible();
