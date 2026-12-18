@@ -1,0 +1,42 @@
+import {test,expect} from '@playwright/test';
+import {Buffer} from 'node:buffer';
+test('publicación privada y lectura pública con chat por perfil',async({page})=>{
+  const person={name:'Camila Díaz',uf:0,sales:0,zero:true,productivity:1,last:null,p3:1,p6:1,p12:1};
+  const units={MATRIX:[{name:'Patricia',base:2,sellers:1,people:[person,{...person,name:'Lucas Ríos',uf:21.23,sales:1,zero:false,last:'2026-12-13'}]}],OLIMPO:[],PIONEROS:[]};
+  const report={units,cut:'2026-12-17',prodCut:'2026-12-04',month:'2026-12',prodMonth:'2026-11'};
+  await page.route('**/rest/v1/rpc/pdr_productivity',async route=>{
+    const {p_action:a,p_data:d}=route.request().postDataJSON();
+    const data=a==='login'?{token:'synthetic'}:a==='list'?{versions:{}}:a==='read'?
+      {dates:[report.cut],report:{...report,units:d.scope==='Gerencia'?units:{[d.scope]:units[d.scope]}}}:{ok:true};
+    await route.fulfill({json:data});
+  });
+  await page.goto('/?administracion');
+  await page.getByLabel('Contraseña').fill('synthetic');
+  await page.getByRole('button',{name:'Entrar como administrador'}).click();
+  await expect(page.getByText('Aún no hay cortes publicados.')).toBeVisible();
+  await page.locator('#file').setInputFiles({name:'bad.xlsx',mimeType:'application/octet-stream',buffer:Buffer.from('invalid')});
+  await expect(page.locator('#notice')).toContainText('Falta la hoja');
+  await page.locator('#exit').click();
+  await expect(page.locator('#file')).toHaveCount(0);
+  await page.goto('/?productividad=MATRIX');
+  await expect(page.locator('.stats')).toContainText('21,23');
+  await page.locator('#zero').check();
+  await expect(page.getByText('Camila Díaz')).toBeVisible();
+  await expect(page.getByText('Lucas Ríos')).toHaveCount(0);
+  await page.locator('#zero').uncheck();
+  await page.locator('#find').fill('rios');
+  await expect(page.getByText('13/12/2026')).toBeVisible();
+  await page.getByRole('button',{name:'Abrir asistente comercial'}).click();
+  await page.getByRole('button',{name:'¿Quiénes siguen en cero?'}).click();
+  await expect(page.getByRole('log')).toContainText('Camila Díaz');
+  await page.getByLabel('Pregunta comercial').fill('y la ultima venta de lucas');
+  await page.getByLabel('Pregunta comercial').press('Enter');
+  await expect(page.getByRole('log')).toContainText('13/12/2026');
+  await page.setViewportSize({width:390,height:820});
+  await page.goto('/?productividad=Gerencia');
+  await expect(page.locator('.sc-charts figure')).toHaveCount(3);
+  await page.locator('#unit').selectOption('MATRIX');
+  await expect(page.locator('.stats')).toContainText('21,23');
+  await expect(page.locator('.pdr-assistant')).toHaveCount(1);
+  expect(await page.locator('html').evaluate(node=>node.scrollWidth)).toBeLessThanOrEqual(390);
+});

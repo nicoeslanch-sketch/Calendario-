@@ -5,6 +5,8 @@ import { mountChat } from './chat.js';
 import { sumUf } from './uf-daily.js';
 import './commercial.css';
 import './team.css';
+import { managerCharts } from './charts.js';
+let graphical=false;
 
 const root=document.querySelector('#app');
 document.body.classList.add('commercial');
@@ -56,17 +58,24 @@ function render(){
   const periods=new Set(teams.map(t=>t.periods.find(p=>p.month===month)).map(p=>p?.start+'/'+p?.end));
   root.innerHTML=`<main class="management"><header class="page-context"><a href="/?inicio">← Perfiles</a><span>Santa Clara · Actualizado ${new Date().toLocaleTimeString('es-CL')}</span></header>
     <div class="page-title"><div><h1>Visión general</h1><p>Gabriel De Luca · Gerente de Santa Clara</p></div></div>
+    <nav aria-label="Vista de gerencia" class="sc-switch"><button data-panel="list" aria-pressed="${!graphical}">Resumen</button><button data-panel="charts" aria-pressed="${graphical}">Panel gráfico</button><a href="/?productividad=Gerencia">Productividad →</a></nav>
     <div class="toolbar"><label>Mes comercial<select id="month">${options([...months].sort().reverse(),month)}</select></label>
     <label>Semana<select id="range"><option value="">Mes completo</option>${options([...weeks].sort(),range)}</select></label>
     <label>Datos<select id="confirmed">${options([['all','Con recibidos'],['yes','Aprobados y ajustes']],confirmed?'yes':'all')}</select></label></div>
     ${periods.size>1?'<p class="notice">Las fechas comerciales difieren entre unidades. Revisa cada rango antes de comparar.</p>':''}
     ${cards([['UF acumuladas',fmt(uf)],['Avance de meta',complete?pct(ratio(uf,sum('target'))):'Meta parcial'],['Entrevistas / plan',fmt(sum('real'))+' / '+fmt(sum('plan'))],['Cierre',pct(close)],['UF por activo',fmt(active&&uf!=null?uf/active:null)],['Compromisos',pct(ratio(sum('done'),sum('tasks')))]])}
     <p>${sum('received')} formularios por revisar · ${sum('pending')} sin respuesta · ${confirmed?'Solo aprobados y ajustes':'Incluye resultados preliminares'}.</p>
-    ${table(['Unidad','UF / meta','Avance','Entrevistas / plan','Ventas','Cierre','UF por activo','Compromisos'],all.map((m,i)=>row([teams[i].unit,fmt(m.uf)+' / '+fmt(m.target),pct(m.attainment),fmt(m.real)+' / '+fmt(m.plan),fmt(m.sales),pct(m.closing),fmt(m.productivity),m.done+' / '+m.tasks])).join(''))}
+    ${graphical?managerCharts(teams,all):table(['Unidad','UF / meta','Avance','Entrevistas / plan','Ventas','Cierre','UF por activo','Compromisos'],all.map((m,i)=>row([teams[i].unit,fmt(m.uf)+' / '+fmt(m.target),pct(m.attainment),fmt(m.real)+' / '+fmt(m.plan),fmt(m.sales),pct(m.closing),fmt(m.productivity),m.done+' / '+m.tasks])).join(''))}
     <small>— indica dato faltante o cálculo sin base. Cierre = ventas / entrevistas realizadas. La productividad usa ejecutivos activos únicos del período. Se excluyen tareas canceladas.</small>
     <h2>Detalle por jefatura</h2>${teams.map((t,i)=>unitDetail(t,all[i])).join('')}<div role="status" id="sync"></div></main>`;
   for(const d of root.querySelectorAll('details')) d.open=expanded.has(d.dataset.key);
 }
+root.addEventListener('click',({target})=>{
+  if(!target.dataset.panel)return;
+  graphical=target.dataset.panel==='charts';
+  render();
+  root.querySelector('[aria-pressed="true"]').focus();
+});
 root.addEventListener('change',({target})=>{
   if(target.id==='month'){month=target.value;range='';}
   if(target.id==='range') range=target.value;

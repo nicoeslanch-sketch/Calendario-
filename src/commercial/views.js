@@ -24,15 +24,7 @@ import { dailyUfView } from './uf-daily-view.js';
 import { monthlyGoalsView } from './monthly-goals.js';
 import { sectionKeys } from './sections.js';
 
-const tabs = [
-  'Calendario',
-  'Mi dotación',
-  'Proyección semanal',
-  'Entrevistas',
-  'Minutas y compromisos',
-  'Historial y reportes',
-];
-const navIcons = ['calendar', 'people', 'chart', 'clock', 'clipboard', 'file'];
+import { tabs, sidebar } from './navigation.js';
 const descriptions = [
   'Entrevistas programadas con coordinadores',
   'Coordinadores, ejecutivos y enlaces de registro',
@@ -53,10 +45,7 @@ function shell(s, content) {
   const useWeek = s.tab >= 2 && s.tab <= 4;
   const help = '/?ayuda&unidad=' + encodeURIComponent(s.unit) + (s.publicAccess ? '&publico=1' : '') +
     '&seccion=' + sectionKeys[s.tab] + '#' + sectionKeys[s.tab];
-  return `<div class="layout"><aside><a href="/?inicio" class="brand"><img src="/icons/parque-del-recuerdo.png" alt=""><strong>Parque del Recuerdo</strong></a><div class="sideTitle">Workspace Comercial</div>
-    <nav aria-label="Secciones comerciales">${tabs.map((t, i) => `<button data-tab="${i}" aria-current="${s.tab === i ? 'page' : 'false'}"><span class="nav-icon nav-${navIcons[i]}" aria-hidden="true"></span>${t}</button>`).join('')}</nav>
-    <label class="mobile-sections">Sección comercial<select id="commercial-section">${options(tabs.map((t,i) => [String(i),t]),String(s.tab))}</select></label>
-    <div class="identity"><strong>${s.data.admin ? 'Administrador comercial' : esc(UNITS[s.unit])}</strong><small>${esc(s.unit)}</small>${s.publicAccess ? '<a href="/?inicio">Volver a los perfiles</a>' : '<button data-action="logout">Cerrar sesión</button>'}</div></aside>
+  return `<div class="layout">${sidebar(s)}
     <main><header class="page-context"><span>PDR · Workspace Comercial</span><a class="commercial-help-link" href="${esc(help)}">Ayuda</a></header>
     ${s.publicAccess ? `<div class="public-banner"><span>${s.legacy ? 'Espacio anterior · <a href="/?unidad='+s.unit+'&amp;publico=1">Volver a la unidad</a>' : 'Unidad compartida · '+esc(s.unit)+(s.hasLegacy?' · <a href="/?unidad='+s.unit+'&amp;publico=1&amp;anterior=1&amp;seccion=historial">Mis semanas anteriores</a>':'')} <small data-sync-state role="status"></small></span>${action('workspace-link', 'Enlace de trabajo')}</div>` : ''}
     <section class="page-title"><div><h1>${tabs[s.tab]}${s.tab < 2 ? ' – ' + esc(s.unit) : ''}</h1><p>${descriptions[s.tab]}</p></div>

@@ -966,6 +966,7 @@ document.addEventListener('click', (event) => {
   }
   if (b.dataset.tab != null) {
     run(async () => {
+      if(b.dataset.tab==='6'){location.assign('/?productividad='+s.unit);return;}
       s.tab = Number(b.dataset.tab);
       await refresh();
       root.querySelector(`[data-tab="${s.tab}"]`)?.focus();
@@ -1018,6 +1019,7 @@ document.addEventListener('change', (e) => {
     render();
   }
   if (el.id === 'commercial-section') run(async () => {
+    if(el.value==='6'){location.assign('/?productividad='+s.unit);return;}
     s.tab = Number(el.value);
     await refresh();
     root.querySelector('#commercial-section')?.focus();
