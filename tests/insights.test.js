@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { answer } from '../src/commercial/chat.js';
+import { answer, createConversation } from '../src/commercial/chat.js';
 import { indicators, latestTasks, suggestedWeek } from '../src/commercial/insights.js';
 import { update } from '../src/commercial/public-workspace.js';
 
@@ -25,6 +25,7 @@ describe('Indicadores de operación',()=>{
     expect(ask('entrevistas por ejecutivo')).toContain('Andrés Díaz · 4 entrevistas');
     expect(ask('cuantas UF lleva andres diaz')).toContain('15,35 UF');
     expect(ask('cómo envío el formulario')).toContain('Ver formulario');
+    expect(ask('quien aun no ha enviado su formulario')).toContain('por revisar 1');
     expect(ask('quien falta por responder')).toContain('por revisar 1');
     expect(ask('indicadores')).toContain('25 %');
     expect(ask('UF de OLIMPO')).toContain('fuera');
@@ -60,5 +61,45 @@ describe('Indicadores de operación',()=>{
   it('cuenta solo el último estado de cada compromiso arrastrado',()=>{
     expect(latestTasks([{start_date:'2026-12-14',tasks:[{id:'b',origin:'a',status:'Completado'}]},
       {start_date:'2026-12-07',tasks:[{id:'a',status:'Pendiente'}]}])).toEqual([{id:'b',origin:'a',status:'Completado'}]);
+  });
+});
+
+describe('Consultas de gerencia',()=>{
+  it('permite desglosar en varios turnos y conserva mes y jefatura',()=>{
+    const {data}=fixture();
+    const other=fixture().data;
+    other.unit='OLIMPO';
+    const chat=createConversation();
+    const ctx={teams:[data,other],month:'2027-01'};
+    expect(chat.ask('cuantas uf lleva mauricio en diciembre 2026?',ctx)).toContain('20,55 UF');
+    expect(chat.ask('y por coordinador',ctx)).toContain('Mariela Lazo · 20,55 UF');
+    const detail=chat.ask('¿Y por ejecutivo?',ctx);
+    expect(detail).toContain('Andrés Díaz · 15,35 UF');
+    expect(detail).not.toContain('OLIMPO');
+    expect(chat.ask('y por dia',ctx)).toContain('09/12/2026');
+    expect(chat.ask('y en enero 2027',ctx)).toContain('Sin registros');
+    expect(chat.ask('y por ejecutivo',{...ctx,month:'2026-12'})).not.toContain('15,35 UF');
+  });
+  it('desambigua el nombre sin pedir que se repita el indicador',()=>{
+    const {data}=fixture();
+    data.roster.push({id:'z',name:'Andrés Pérez',parent:'c',status:'Activo'});
+    const chat=createConversation(),ctx={teams:[data],month:'2026-12'};
+    expect(chat.ask('uf de andres',ctx)).toContain('Agrega nombre');
+    expect(chat.ask('diaz',ctx)).toContain('15,35 UF');
+    expect(chat.ask('y en olimpo',ctx)).toContain('fuera');
+    chat.reset();
+    expect(chat.ask('y por ejecutivo',ctx)).not.toContain('15,35 UF');
+  });
+  it('ordena cifras reales y no convierte faltantes en cero',()=>{
+    const {data}=fixture();
+    const other=fixture().data;
+    other.unit='OLIMPO';
+    other.weeks[0].forms[0].projection.ufReal=30;
+    const ctx={teams:[data,other],month:'2026-12'};
+    expect(answer('qué jefe lleva más UF',ctx)).toContain('1. Manuel Olmedo · OLIMPO · 30 UF');
+    expect(answer('ranking de entrevistas por coordinador',ctx)).toContain('1. Mariela Lazo · MATRIX · 4 entrevistas');
+    expect(answer('entrevistas del 31/02/2026',ctx)).toContain('Revisa la fecha');
+    expect(answer('uf por dia',ctx)).toContain('09/12/2026 · 20,55 UF');
+    expect(answer('¿quién es el gerente?',ctx)).toContain('Gabriel De Luca');
   });
 });

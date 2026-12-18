@@ -1205,7 +1205,7 @@ async function start() {
     try {
       publicWorkspace = await openPublicWorkspace(s.unit, publicRpc);
       await refresh(params.get('semana'));
-      mountChat(async()=>({teams:[s.legacy?s.team:await readTeam(s.unit,publicRpc)],week:s.week?.id,month:s.period||s.goalMonth}));
+      mountChat(async()=>({teams:[s.legacy?s.team:await readTeam(s.unit,publicRpc)],week:s.tab===5?undefined:s.week?.id,month:s.period||s.goalMonth}),s.unit);
       if (publicWorkspace.queue.dirty) scheduleDraftSync();
     } catch (error) {
       root.innerHTML = `<main class="access">${brand}<h1>Espacio comercial no disponible</h1><p role="alert">${esc(error.message)}</p>
