@@ -357,6 +357,9 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(manager.getByRole('log').locator('p').last()).not.toContainText('MATRIX');
     await expect(manager.locator('html').evaluate(el=>el.scrollWidth)).resolves.toBe(390);
     await manager.screenshot({path:testInfo.outputPath('chat-gerencia.png')});
+    await manager.getByLabel('Pregunta comercial').fill('Oye, ¿me puedes contar cómo le está yendo a la gente de Manuel?');
+    await manager.getByLabel('Pregunta comercial').press('Enter');
+    await expect(manager.getByRole('log').locator('p').last()).toContainText('30,75 UF');
     await manager.getByRole('button',{name:'Reiniciar'}).click();
     await expect(manager.getByRole('log').locator('p')).toHaveCount(1);
     await manager.keyboard.press('Escape');
