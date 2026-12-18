@@ -199,7 +199,7 @@ const render = () => {
   );
   root.innerHTML = view(s);
   drawCharts(root);
-  if(s.tab===3&&s.week&&s.officialUnit!==s.unit)loadOfficial();
+  if(s.tab===3&&s.officialUnit!==s.unit)loadOfficial();
   root.querySelectorAll('[data-form="monthly-goal"]').forEach(restoreFormDraft);
 };
 async function loadOfficial(){
@@ -215,7 +215,7 @@ async function loadOfficial(){
   }catch{ /* La vista semanal sigue disponible sin el ranking. */ }
   finally{s.officialLoading=false;}
 }
-setInterval(()=>{if(s.tab===3&&s.week&&!document.hidden)loadOfficial();},90000);
+setInterval(()=>{if(s.tab===3&&!document.hidden)loadOfficial();},90000);
 const projectionKey = () => 'projection:' + s.week?.id;
 function restoreProjectionDraft() {
   if (!publicWorkspace || !s.week || s.week.closed) return;
