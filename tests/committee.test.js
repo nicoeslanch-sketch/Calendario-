@@ -58,3 +58,17 @@ it('el asistente distingue el cierre ingresado del pronóstico lineal',()=>{
   expect(chat.ask('proyección de cierre de Matrix',ctx)).toContain('1.530,55 UF de cierre estimado');
   expect(chat.ask('pronóstico de cierre de Matrix',ctx)).toContain('Pronóstico lineal');
 });
+
+it('calcula el cierre de la unidad aunque falte el desglose de una coordinación',()=>{
+  const s=sample();
+  const rank=s.official.units.MATRIX[0].rank[s.goalMonth];
+  rank.uf=null;
+  rank.reconciled=false;
+  const partial=committeeData(s);
+  expect(partial.rows[0].close).toBeNull();
+  expect(partial.total).toMatchObject({close:1530.55,combined:true});
+  s.official.cut='2026-12-13';
+  const before=committeeData(s);
+  expect(before.rows[0].close).toBeNull();
+  expect(before.total).toMatchObject({close:1630.75,combined:false});
+});
