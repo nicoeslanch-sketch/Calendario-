@@ -16,6 +16,7 @@ const fill = color => ({ type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF
 const alphabetic = (a, b) => a.name.localeCompare(b.name, 'es');
 
 function rosterRows(unit, roster) {
+  roster=roster.filter(m=>!m.retired&&!/finiquit|desvincul/i.test(m.status));
   const leads = roster.filter(member => !member.parent).sort(alphabetic);
   const executives = roster.filter(member => member.parent).sort(alphabetic);
   const leadIds = new Set(leads.map(member => member.id));

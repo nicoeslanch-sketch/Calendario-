@@ -7,7 +7,7 @@ import { GROUPS, esc, fmt, projectionRow, projectionTotals, ratio, action, cards
    {key:'p',label:'P'},
    {key:'r',label:'R'},
    {key:'ufPlan',label:'UF proy.'},
-   {key:'ufReal',label:'UF real'},
+   {key:'ufReal',label:'UF inform.'},
    {key:'smad',label:'SMAD'},
  ];
  export function dailyMetricKey(day, metric) {
@@ -37,7 +37,7 @@ import { GROUPS, esc, fmt, projectionRow, projectionTotals, ratio, action, cards
      }
    }
  }
- function projectionMatrix(week, changes, day = '') {
+ function projectionMatrix(week, changes, day = '', committee='') {
    const dirty = Object.keys(changes).length > 0;
    if (day) { week = dayView(week,changes,day); changes = {}; }
    const columns=[...groupColumns,...endColumns];
@@ -57,10 +57,11 @@ import { GROUPS, esc, fmt, projectionRow, projectionTotals, ratio, action, cards
    const head=`<thead><tr><th rowspan="2" scope="col">Coordinador</th>${GROUPS.map(g=>`<th scope="colgroup" colspan="2">${esc(g)}</th>`).join('')}<th class="rollup" scope="colgroup" colspan="2">TOTAL</th>${endColumns.slice(2).map(c=>`<th rowspan="2" scope="col">${esc(c.label)}</th>`).join('')}</tr><tr>${groupColumns.map(c=>`<th scope="col" title="${esc(c.label)}">${c.short}</th>`).join('')}<th class="rollup">P</th><th class="rollup">R</th></tr></thead>`;
    return `<section class="screen-panel worksheet-panel" aria-label="Proyección por coordinador">
      <form data-form="projection" data-plan-day="${esc(day)}">
+       ${committee}
        <div class="scroll worksheet-scroll" tabindex="0" aria-label="Desplazar tabla de proyección"><table class="worksheet"><colgroup><col class="worksheet-person"><col span="14"><col class="worksheet-total" span="2"><col class="worksheet-measure" span="3"></colgroup>${head}<tbody>${week.forms.map(row).join('')}</tbody><tfoot>${row()}</tfoot></table></div>
        <div class="worksheet-meta"><span>Dotación <b>${week.forms.length}</b></span><span>Ejecutivos <b>${week.forms.reduce((sum,f)=>sum+f.roster.length,0)}</b></span><span>Meta UF <b>${fmt(week.target)}</b></span></div>
        ${week.closed?'':`<div class="panel-actions"><span class="draft-state" role="status">${dirty?'Cambios por guardar':''}</span><button class="button" type="submit" ${dirty?'':'disabled'}>${day ? 'Guardar proyección diaria' : 'Guardar proyección'}</button>${day ? '' : action('close','Revisar y cerrar','',true)}</div>`}
-     </form></section>`+(day ? '' : cards([['UF vendidas',fmt(values.ufReal)],['Cumplimiento UF',completion==null?'—':fmt(completion)+' %'],['Respuestas aprobadas',week.forms.filter(f=>f.approved!=null).length+' / '+week.forms.length]]));
+     </form></section>`+(day ? '' : cards([['UF informadas',fmt(values.ufReal)],['Avance informado',completion==null?'—':fmt(completion)+' %'],['Respuestas aprobadas',week.forms.filter(f=>f.approved!=null).length+' / '+week.forms.length]]));
  }
 
 export { projectionMatrix, updateProjection };

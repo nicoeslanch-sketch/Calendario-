@@ -9,7 +9,7 @@ export function morning(s) {
   const m=indicators(s.team,{week:w.id});
   const names=list=>list.map(i=>i.f.name).join(', ');
   return `<section class="morning"><div class="sectionhead"><strong>${labelWeek(w)} · ${w.closed?'Cerrada':m.received.length?'Preliminar':'En curso'}</strong>${action('open-week','Ver semana',w.id)}</div>
-    ${cards([['UF / meta semanal',fmt(m.uf)+' / '+fmt(m.target)],['Entrevistas / plan',fmt(m.real)+' / '+fmt(m.plan)],['Por revisar',m.received.length],['Sin respuesta',m.pending.length],['Compromisos abiertos',m.tasks-m.done]])}
+    ${cards([['UF informadas / meta semanal',fmt(m.uf)+' / '+fmt(m.target)],['Entrevistas / plan',fmt(m.real)+' / '+fmt(m.plan)],['Por revisar',m.received.length],['Sin respuesta',m.pending.length],['Compromisos abiertos',m.tasks-m.done]])}
     ${w.closed?'':[[m.pending,'Falta respuesta'],[m.received,'Revisar']].filter(([list])=>list.length).map(([list,label])=>`<p>${label} · ${esc(names(list))}</p>`).join('')+(m.pending.length+m.received.length?action('inbox','Ir a formularios',w.id):'')}
     ${m.tasks>m.done?action('follow','Ver compromisos',w.id):''}</section>`;
 }
@@ -24,7 +24,7 @@ export function monthMatrix(s,w) {
   const row=(name,values)=>'<tr><td>'+esc(name)+'</td>'+keys.map(k=>'<td>'+fmt(sumUf(values.map(v=>v[k])))+'</td>').join('')+'</tr>';
   const list=[...rows.values()];
   return `<p class="hint">Mes ${esc(month)} · Datos guardados, con ajustes manuales y respuestas por revisar. Edita en la vista semanal o diaria.</p>`+
-    table(['Coordinador',...GROUPS.flatMap(g=>[g+' P',g+' R']),'Total P','Total R','UF proy.','UF real'],
+    table(['Coordinador',...GROUPS.flatMap(g=>[g+' P',g+' R']),'Total P','Total R','UF proy.','UF informadas'],
     list.map(r=>row(r.name,r.values)).join('')+row('Total',list.flatMap(r=>r.values)));
 }
 export function groupedHistory(s,display) {

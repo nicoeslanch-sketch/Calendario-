@@ -127,6 +127,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
       ('PIONEROS',gen_random_uuid(),'Coordinación de Pioneros',null,date '2026-11-30');`);
     await db.exec(await readFile(new URL('../../supabase/migrations/20261202122648_shared_unit_roster.sql', import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../../supabase/migrations/20261217161233_shared_roster_display_status.sql', import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../../supabase/migrations/20261221140500_archive_departed_staff.sql', import.meta.url),'utf8'));
     await setup(page.context());
     await setup(mobile);
     await page.goto('/');
@@ -421,6 +422,17 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await deletedForm.goto(publicFormLink);
     await expect(deletedForm.getByRole('heading',{name:'Formulario no disponible'})).toBeVisible();
     await deletedForm.close();
+    await page.goto('/?unidad=OLIMPO&publico=1&seccion=dotacion');
+    await page.getByRole('checkbox',{name:'Ver todo'}).check();
+    const retiredName='Ejecutivo de Coordinación tres';
+    await page.getByRole('row').filter({hasText:retiredName}).getByRole('button',{name:'Eliminar'}).click();
+    await page.getByRole('button',{name:'Eliminar de dotación',exact:true}).click();
+    await expect(page.getByText(retiredName,{exact:true})).toHaveCount(0);
+    await page.reload();
+    await page.getByRole('checkbox',{name:'Mostrar inactivos'}).check();
+    await expect(page.getByText(retiredName,{exact:true})).toHaveCount(0);
+    await page.getByRole('checkbox',{name:'Ver todo'}).check();
+    await expect(page.getByText(retiredName,{exact:true})).toHaveCount(0);
     await page.goto('/?unidad=OLIMPO&seccion=dotacion');
     await page.getByLabel('Correo de trabajo').fill(identity.email);
     await page.getByText('Ya tengo contraseña',{exact:true}).click();
