@@ -33,9 +33,9 @@ function dailyUfView(week, changes) {
           <tfoot><tr><th scope="row">Total con fecha</th>${foot}<td colspan="2" data-uf-dated-total>${fmt(summary.datedTotal)}</td></tr></tfoot>
         </table>
       </div>
-      <p class="daily-uf-note">${week.closed ? 'Importes guardados al cierre.' : 'Las celdas vacías toman las UF aprobadas para esa fecha. Escribe un monto para corregirlo o borra la corrección para volver al cálculo automático.'}</p>
+      <p class="daily-uf-note">${week.closed ? 'Importes guardados al cierre.' : 'Estos importes son del equipo y no cambian el ranking. Las celdas vacías toman las UF aprobadas para esa fecha. Escribe un monto para corregirlo o borra la corrección para volver al cálculo automático.'}</p>
       <p class="daily-uf-note" data-uf-undated ${summary.undated == null ? 'hidden' : ''}>UF aprobadas sin fecha: <strong>${fmt(summary.undated)}</strong>. Se suman al total semanal automático.</p>
-      <p class="daily-uf-note" data-uf-weekly ${summary.weeklyOverrides ? '' : 'hidden'}>La proyección semanal tiene un total de UF real ajustado manualmente. El acumulado de esta tabla usa los importes de cada día.</p>
+      <p class="daily-uf-note" data-uf-weekly ${summary.weeklyOverrides ? '' : 'hidden'}>La proyección semanal tiene un total de UF informadas ajustado manualmente. El acumulado de esta tabla usa los importes de cada día.</p>
       ${week.closed ? '' : `<div class="panel-actions"><span class="draft-state" role="status"></span>
         <button class="primary" type="submit" ${Object.keys(changes).length ? '' : 'disabled'}>Guardar UF por día</button></div>`}
     </form>

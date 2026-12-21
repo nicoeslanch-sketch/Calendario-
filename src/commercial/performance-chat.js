@@ -1,5 +1,6 @@
+import { committeeData } from './committee.js';
 import { UNITS, fmt, monday, showDay, today, offsetDay, ratio } from './model.js';
-import { indicators, pct, covers } from './insights.js';
+import { indicators, pct, covers, monthOf } from './insights.js';
 import { sumUf } from './uf-daily.js';
 import { actuals, officialSales } from './actuals.js';
 import { rankedUf, monthName } from './ranking.js';
@@ -21,7 +22,8 @@ export function intentFor(input){
   const daily=/\b(hoy|ayer)\b/.test(q);
   const compare=/compar|versus|\bvs\b|diferencia/.test(q);
   const periodComparison=compare&&/meses|mes (?:anterior|actual|vigente|pasado)|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre/.test(q);
-  const type=forecast?'forecast':interviews?'interviews':summary?'summary':goal?'goal':plan?'plan':reported?'reported':uf||sales||periodComparison?'real':null;
+  const committee=!sales&&(/comite|cierre estimado|proyeccion (?:al|de) cierre|proyecta.*(?:al cierre|cerrar|fin de mes)/.test(q));
+  const type=committee?'committee':forecast?'forecast':interviews?'interviews':summary?'summary':goal?'goal':plan?'plan':reported?'reported':uf||sales||periodComparison?'real':null;
   if(!type||/\b(por dia|dia a dia|cada dia|por fecha)\b|\d+[/-]\d+[/-]\d+/.test(input))return null;
   return {q,type,sales,uf,plan,reported,compare,weekly,daily,needsTeam:weekly||type!=='real'&&type!=='forecast'};
 }
@@ -72,6 +74,20 @@ function detail(report,ctx,entry,month,intent){
   const metric=sales?' negocios':' UF';
   const number=value=>value==null?'Sin dato':fmt(value)+metric;
   const result=(value,text)=>({value,line:label+' · '+text});
+  if(type==='committee'){
+    if(!t||person||!period)return result(null,'El cierre se calcula por coordinación y unidad.');
+    const weeks=t.weeks.filter(w=>monthOf(t,w)===month);
+    const selected=weeks.find(w=>w.id===ctx.week||w.start_date+'/'+w.end_date===ctx.range);
+    const w=weeks.find(w=>w.id===range?.filter.week)||selected||weeks.find(w=>covers(w,ctx.day||today()))||
+      weeks.filter(w=>w.end_date>cut).sort((a,b)=>a.start_date.localeCompare(b.start_date))[0];
+    if(!w)return result(null,'Sin semana con proyección de cierre para el mes.');
+    const week={...w,forms:w.forms.map(f=>f.state==='Recibido'?{...f,approved:f.reported}:f)};
+    const data=committeeData({official:report,unit,team:t,week});
+    const r=group?data.rows.find(row=>row.group?.name===group.name):data.total;
+    if(r?.close==null)return result(null,'Sin proyección de cierre comparable para esta semana.');
+    return result(r.close,fmt(r.close)+' UF de cierre estimado · semana del '+showDay(w.start_date)+
+      '\n'+fmt(r.net)+' UF reales · '+fmt(r.pending)+' pendientes de la semana · '+fmt(r.later)+' para el resto del mes');
+  }
   if(type==='forecast'){
     if(!period||range||month!==report.month||cut<period.start||cut>=period.end||numeric==null||person)
       return result(null,'Sin pronóstico disponible para este período.');
@@ -139,7 +155,7 @@ export function performanceResponse(report,ctx,groups,month,intent,{person,byPer
   const cut=report.rankCut||report.cut;
   const period=report.ranking.find(p=>p.month===month);
   const source='Ranking oficial al '+showDay(!intent.weekly&&!intent.daily&&period?.end<cut?period.end:cut);
-  const label=type==='forecast'?'Pronóstico lineal al ritmo diario del ranking al '+showDay(cut)+' · estimación, no es el plan del equipo':
+  const label=type==='committee'?'Proyección de cierre del equipo · '+source:type==='forecast'?'Pronóstico lineal al ritmo diario del ranking al '+showDay(cut)+' · estimación, no es el plan del equipo':
     type==='interviews'?'Entrevistas registradas por los equipos':type==='reported'&&!intent.compare?'Informado por el equipo':type==='real'?source:'Gestión del equipo y '+source;
   const header=(intent.weekly||intent.daily?'':monthName(month)+' · ')+label+
     (type==='plan'&&!intent.weekly?'\nPlan de las semanas registradas frente al acumulado del mes.':'');

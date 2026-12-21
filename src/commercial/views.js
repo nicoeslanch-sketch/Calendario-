@@ -1,3 +1,4 @@
+import { committeeView } from './committee.js';
 import {
   UNITS,
   esc,
@@ -130,11 +131,12 @@ function calendar(s) {
 function roster(s) {
   const showAll = s.rosterFilter === 'all';
   const showInactive = s.rosterFilter === 'inactive';
-  const live = s.data.roster.filter((m) => !['Inactivo','Finiquitado'].includes(m.status)),
+  const members=s.data.roster.filter(m=>!m.retired&&!/finiquit|desvincul/i.test(m.status));
+  const live = members.filter((m) => !['Inactivo','Finiquitado'].includes(m.status)),
     cs = live.filter((m) => !m.parent),
     es = live.filter((m) => m.parent),
-    displayed = showAll ? s.data.roster : s.data.roster.filter(m => (m.status !== 'Activo') === showInactive);
-  const list = s.data.roster.filter(
+    displayed = showAll ? members : members.filter(m => (m.status !== 'Activo') === showInactive);
+  const list = members.filter(
     (m) =>
       !m.parent && (displayed.includes(m) || displayed.some(e => e.parent === m.id)) &&
       (!s.search ||
@@ -170,7 +172,7 @@ function roster(s) {
           .map(
             (c) =>
               `<details class="group roster-group" data-roster-coordinator="${esc(c.id)}" ${c.status === 'Activo' ? 'data-roster-drop' : ''} ${showAll || showInactive || s.search || s.rosterOpen.has(c.id) ? 'open' : ''}>
-                <summary><span>${esc(c.name)}</span><small>${displayed.filter((e) => e.parent === c.id).length} ejecutivos${showAll?' · '+['Activo','Licencia','Curso','Vacaciones','Inactivo','Finiquitado'].map(k=>[k,displayed.filter(e=>e.parent===c.id&&e.status===k).length]).filter(([,n])=>n).map(([k,n])=>k+' '+n).join(' · '):''}</small>${badge(c.availabilityOnly ? 'Fuera de actividad' : c.status)}</summary>
+                <summary><span>${esc(c.name)}</span><small>${displayed.filter((e) => e.parent === c.id).length} ejecutivos${showAll?' · '+['Activo','Licencia','Curso','Vacaciones','Inactivo'].map(k=>[k,displayed.filter(e=>e.parent===c.id&&e.status===k).length]).filter(([,n])=>n).map(([k,n])=>k+' '+n).join(' · '):''}</small>${badge(c.availabilityOnly ? 'Fuera de actividad' : c.status)}</summary>
                 <div class="actions">${action('member', 'Editar coordinador', c.id)}${['Inactivo','Finiquitado'].includes(c.status) ? '' : action('add-exec', 'Agregar ejecutivo', c.id)}</div>${table(
                 ['Ejecutivo', 'Estado', 'Vigencia', 'Acciones'],
                 displayed
@@ -206,13 +208,13 @@ function projection(s) {
   }
   if(s.team && w) dates.push(['month','Mensual · acumulado']);
   const planDay = dates.some(([day]) => day === s.planDay) ? s.planDay : '';
-  const detail = dates.length ? `<p class="sc-foot">P · Negocios proyectados. R · Realizados según el equipo. Las UF y negocios oficiales del ranking se comparan en Entrevistas.</p><div class="toolbar"><label>Completar proyección<select id="plan-day"><option value="">Semanal · toda la semana</option>${options(dates,planDay)}</select></label></div>
+  const detail = dates.length ? `<p class="sc-foot">P · Negocios proyectados. R · Realizados según el equipo. Las UF informadas por el equipo no modifican el ranking.</p><div class="toolbar"><label>Completar proyección<select id="plan-day"><option value="">Semanal · toda la semana</option>${options(dates,planDay)}</select></label></div>
     ${w && !w.closed && w.target==null?'<p class="hint">Para definir el objetivo UF, abre Gestionar fechas y edita la semana.</p>':''}
     <p class="hint">Puedes ingresar el total semanal o completar cada día. Al editar un día, la cifra semanal de ese coordinador y columna pasa a ser la suma diaria.</p>` : '';
-  const worksheet = planDay==='month' ? detail+monthMatrix(s,w) : w ? detail + projectionMatrix(w, s.projectionChanges,planDay) +
+  const worksheet = planDay==='month' ? detail+monthMatrix(s,w) : w ? detail + projectionMatrix(w, s.projectionChanges,planDay,planDay?'':committeeView(s)) +
     (w.catalog.some((c) => !c.grouping)
       ? '<p class="hint">Los totales incluyen las fuentes sin agrupación asignada.</p>'
-      : '') : empty('Elige «Crear semana» en el selector de Semana.');
+      : '') : committeeView(s)+empty('Elige «Crear semana» en el selector de Semana.');
   const forms = w ? title('Formularios por coordinador', w.forms.length && !w.closed ? action('batch-links', 'Enviar formularios', '', true) : '') +
     w.forms
       .map(
@@ -230,7 +232,7 @@ function projection(s) {
       .join('') : '';
   const panes = {
     summary: worksheet,
-    goals: monthlyGoalsView(s.goalMonth,s.monthlyGoals,s.period),
+    goals: monthlyGoalsView(s.goalMonth,s.monthlyGoals,s.period,s.official,s.unit),
     daily: w ? dailyUfView(w, s.projectionChanges) : '',
     forms,
   };

@@ -1,3 +1,4 @@
+import { updateCommittee } from './committee.js';
 import { createClient } from '@supabase/supabase-js';
 import {
   UNITS,
@@ -197,9 +198,10 @@ const render = () => {
   s.projectionChanges = Object.fromEntries(
     [...(drafts.get(s.week?.id) ?? [])].map(([id, change]) => [id, change.cells]),
   );
+  s.pendingRanking=false;
   root.innerHTML = view(s);
   drawCharts(root);
-  if(s.tab===3&&s.officialUnit!==s.unit)loadOfficial();
+  if([2,3].includes(s.tab)&&s.officialUnit!==s.unit)loadOfficial();
   root.querySelectorAll('[data-form="monthly-goal"]').forEach(restoreFormDraft);
 };
 async function loadOfficial(){
@@ -211,11 +213,20 @@ async function loadOfficial(){
     if(unit!==s.unit)return;
     const changed=s.officialUnit!==unit||JSON.stringify(s.official)!==JSON.stringify(report);
     s.officialUnit=unit;s.official=report;
-    if(s.tab===3&&changed)render();
+    if([2,3].includes(s.tab)&&changed){
+      if(s.tab===2&&root.contains(document.activeElement)&&document.activeElement.matches('input,textarea,select')){
+        s.pendingRanking=true;
+      }else render();
+    }
   }catch{ /* La vista semanal sigue disponible sin el ranking. */ }
   finally{s.officialLoading=false;}
 }
-setInterval(()=>{if(s.tab===3&&!document.hidden)loadOfficial();},90000);
+root.addEventListener('focusout',()=>{
+  if(s.pendingRanking)setTimeout(()=>{
+    if(s.pendingRanking&&s.tab===2&&!document.activeElement?.matches('input,textarea,select'))render();
+  },0);
+});
+setInterval(()=>{if([2,3].includes(s.tab)&&!document.hidden)loadOfficial();},90000);
 const projectionKey = () => 'projection:' + s.week?.id;
 function restoreProjectionDraft() {
   if (!publicWorkspace || !s.week || s.week.closed) return;
@@ -329,7 +340,7 @@ async function changeExecutive({ id, from, parent }, remove = false) {
     id,
     parent: coordinator,
     name: member.name,
-    status: remove ? 'Inactivo' : member.status,
+    status: remove ? (s.publicAccess?'Finiquitado':'Inactivo') : member.status,
     effective: today(),
   });
   s.rosterOpen.add(coordinator);
@@ -1093,6 +1104,7 @@ document.addEventListener('input', (e) => {
     if (draft.size) drafts.set(s.week.id,draft);
     else drafts.delete(s.week.id);
     s.projectionChanges = Object.fromEntries([...draft].map(([id, entry]) => [id, entry.cells]));
+    updateCommittee(root,s);
     for (const form of root.querySelectorAll('[data-form=projection]')) {
       if (form.hasAttribute('data-daily-uf')) updateDailyUf(form, s.week, s.projectionChanges);
       else updateProjection(form, s.week, s.projectionChanges);

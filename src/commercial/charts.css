@@ -107,3 +107,15 @@
 .sc-close-summary div{flex:1 1 245px;background:#ecf7f3;border-left:4px solid #08725b;border-radius:6px;padding:12px 16px;line-height:1.6}
 .sc-close-summary strong{font-size:16px;color:#054b3d}
 .sc-surface .sc-switch{margin:12px}
+
+.committee{padding:16px 0 20px;color:#163246}
+.committee h2{font-size:1.15rem;margin:0}
+.committee .sectionhead{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+.committee .sectionhead span{font-weight:650;color:#08634c;font-size:.86rem}
+.committee p{font-size:.85rem;line-height:1.45;color:#456074;margin:8px 0}
+.committee table{width:100%;font-variant-numeric:tabular-nums}
+.committee table :is(th,td){text-align:right;padding:10px 9px;white-space:nowrap}
+.committee table th:first-child{max-width:clamp(138px,27vw,295px);min-width:124px;white-space:normal;text-align:left;position:sticky;left:0;background:#f3f7f8;z-index:1}
+.committee table td:nth-child(2),.committee table td:nth-child(7){background:#edf8f3;color:#085b46;font-weight:700}
+.committee table tr:last-child :is(td,th){font-weight:700;background:#dcefe9}
+.committee input[type=number]{background:#fffdf1;border-color:#c9bd85;min-width:85px;width:100px;text-align:right;padding:6px}
