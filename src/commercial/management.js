@@ -1,3 +1,5 @@
+import { closingView } from './closing.js';
+let closingMonth='';
 import { UNITS, cards, esc, fmt, options, ratio, showDay, table, today, labelWeek } from './model.js';
 import { indicators, monthOf, pct, currentMonth } from './insights.js';
 import { readTeam } from './public-workspace.js';
@@ -24,7 +26,10 @@ function officialPanel(){
       <div class="sc-totals">${entries.sort((a,b)=>rankedUf(b[1],official.month)-rankedUf(a[1],official.month)).map(([unit,list])=>`<div><span>${esc(unit)}</span><b>${fmt(rankedUf(list,official.month))}</b></div>`).join('')}</div>
       <a href="/?productividad=Gerencia">Ver equipos y ejecutivos →</a></div>
       ${plot('UF netas por unidad',labels,data)}
-    </section>`;
+    </section>
+    <details data-key="goals" class="sc-closings"><summary>Metas y cierre por coordinador</summary>
+      <div id="closing-panel">${closingView(official,entries.flatMap(([unit,list])=>list.map(g=>({...g,unit}))),teams,closingMonth)}</div>
+    </details>`;
 }
 function comparison(all){
   if(!official?.ranking)return '';
@@ -128,6 +133,12 @@ root.addEventListener('click',({target})=>{
   if(target.dataset.focusUnit){
     const group=root.querySelector('details[data-key="'+target.dataset.focusUnit+'"]');
     group.open=true;group.scrollIntoView({block:'start'});return;
+  }
+  if(target.dataset.period){
+    closingMonth=target.dataset.period;
+    render();
+    root.querySelector('#closing-panel [aria-pressed="true"]')?.focus();
+    return;
   }
   if(!target.dataset.panel)return;
   graphical=target.dataset.panel==='charts';
