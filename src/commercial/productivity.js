@@ -1,3 +1,4 @@
+import { closingView, workspaceTeams, preserveClosings } from './closing.js';
 import { sidebar } from './navigation.js';
 import { sectionKeys } from './sections.js';
 import { UNITS, cards, esc, fmt, options, showDay, table } from './model.js';
@@ -118,6 +119,11 @@ async function consoleView(){
       if(base.rankCut<base.cut)throw Error('El ranking debe cubrir al menos el corte de productividad.');
     }
     const r=ranking?await readRanking(base,await ranking.arrayBuffer()):base;
+    if(Object.keys(result.versions).length){
+      const latest=(await rpc('read',{scope:'Gerencia'})).report;
+      preserveClosings(r,latest);
+      if(result.versions[r.cut]&&latest?.cut!==r.cut)preserveClosings(r,(await rpc('read',{scope:'Gerencia',cut:r.cut})).report);
+    }
     if(token!==session)return;
     versions=result.versions;preview=r;
     const replace=versions[r.cut];
@@ -206,7 +212,19 @@ function draw(selected,datesList){
   const groups=units.flatMap(([key,list])=>list.map(g=>({...g,unit:key}))).map((g,index)=>({...g,index}));
   const m=summarize(groups);
   const ranked=!!report.ranking;
-  const modeNames={teams:'Equipos',people:'Ejecutivos',zero:'Cero ventas'};
+  const modeNames={teams:'Equipos',...(ranked?{closing:'Metas y cierre'}:{}),people:'Ejecutivos',zero:'Cero ventas'};
+  let choice=report.month,teams=[],loadGoals;
+  function refreshGoals(){
+    if(loadGoals)return;
+    loadGoals=workspaceTeams(units.map(([u])=>u)).then(result=>{
+      if(!container.isConnected)return;
+      teams=result;
+      filter();
+    }).catch(()=>{
+      if(container.isConnected)el('explain').textContent='No se pudieron actualizar las metas de los equipos. Vuelve a abrir Metas y cierre.';
+      loadGoals=null;
+    });
+  }
   let mode='teams';
   frame(`<div class="toolbar"><label>Corte de ventas<select id="cut">${options(datesList.map(day=>[day,showDay(day)]),report.cut)}</select></label>
     ${manager?`<label>Unidad<select id="unit"><option value="">Santa Clara</option>${options(Object.keys(report.units),selected)}</select></label>`:''}</div>
@@ -223,19 +241,22 @@ function draw(selected,datesList){
     <label>Buscar por nombre<input type="search" id="find" placeholder="Ejecutivo o coordinador"></label>
     </div><div class="sc-surface" id="groups"></div>
     <p class="sc-foot" id="explain"></p>`,true);
+  const container=el('groups');
   function filter(){
     const q=normalized(el('find').value.trim());
     const list=groups.filter(g=>el('coord').value===''||String(g.index)===el('coord').value);
     const filtered=list.filter(g=>normalized([g.name,g.team,...g.people.map(p=>p.name)].join(' ')).includes(q));
-    const html=mode==='zero'?zeroTable(list,q):mode==='people'?executiveTable(list,q):filtered.length?groupTable(filtered):'';
+    const html=mode==='closing'?closingView(report,filtered,teams,choice,true):mode==='zero'?zeroTable(list,q):mode==='people'?executiveTable(list,q):filtered.length?groupTable(filtered):'';
     el('groups').innerHTML=html||'<p>No hay coincidencias para este filtro.</p>';
     for(const b of root.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.mode));
-    el('explain').textContent=mode==='teams'?'Selecciona un coordinador para ver a sus ejecutivos o la cifra en cero para ver sus nombres. El guion indica que el equipo no figura en ese ranking.':
+    el('explain').textContent=mode==='closing'?'Los totales de unidad provienen del ranking. El detalle puede diferir si hubo cambios de dotación.':mode==='teams'?'Selecciona un coordinador para ver a sus ejecutivos o la cifra en cero para ver sus nombres. El guion indica que el equipo no figura en ese ranking.':
       mode==='people'?'La productividad corresponde a los cuatro meses indicados. «n.a.» indica un mes no aplicable. Las UF individuales corresponden a la dotación del Excel de productividad.':
       'Se muestran las personas clasificadas como cero venta en el corte seleccionado.';
   }
-  for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;filter();};
+  for(const b of root.querySelectorAll('[data-mode]'))b.onclick=()=>{mode=b.dataset.mode;filter();if(mode==='closing'){loadGoals=null;refreshGoals();}};
   el('groups').onclick=e=>{
+    const period=e.target.closest('[data-period]');
+    if(period){choice=period.dataset.period;filter();return;}
     const b=e.target.closest('[data-group],[data-zero-group]');
     if(!b)return;
     mode=b.hasAttribute('data-group')?'people':'zero';
