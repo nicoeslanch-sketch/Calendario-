@@ -53,9 +53,14 @@ export function committeeData(s){
   const sum=key=>sumUf(rows.map(r=>r[key]));
   const net=period?rankedUf(groups,month):null;
   const target=rows.length&&rows.every(r=>r.target!=null)?sum('target'):null;
-  const total={...result(net,sum('pending'),sum('later'),target),name:'Total '+unit,plan:sum('plan'),
-    weekReal:w&&comparable?actuals(official,unit,w.start_date,w.end_date)?.uf:null};
-  if(rows.some(r=>r.close==null&&(r.plan!=null||r.later!=null)))total.close=total.gap=null;
+  const weekReal=w&&comparable?actuals(official,unit,w.start_date,w.end_date)?.uf:null;
+  const plan=sum('plan'),later=sum('later');
+  // Unit totals are authoritative even when a coordinator has no individual ranking.
+  const combined=rows.some(r=>r.plan!=null&&r.pending==null);
+  const pending=!combined?sum('pending'):weekReal==null?null:
+    cut>=w.end_date?0:Math.max(0,sumUf([plan,-weekReal]));
+  const total={...result(net,pending,later,target),name:'Total '+unit,plan,weekReal,combined};
+  if(!comparable||combined&&pending==null||w&&cut>=w.end_date&&later!=null)total.close=total.gap=null;
   return {month,period,cut,rows,total,comparable};
 }
 
@@ -80,6 +85,7 @@ export function committeeView(s){
     ${w?'<p>Ingresa el plan de la semana completa y las UF que esperas vender después de esta semana. Al real del mes solo se suma lo pendiente, sin repetir las ventas ya registradas.</p>':''}
     ${table(head,rows.map(row).join('')+row(total,rows.length))}
     <p>El real proviene del ranking. El total de la unidad puede diferir del detalle por coordinador. El guion indica que falta un dato. ${w?'El cierre incluye solo las proyecciones ingresadas. Usa «Guardar proyección» al final de la tabla.':''}</p>
+    ${total.combined?'<p>Como falta el desglose semanal de alguna coordinación, el pendiente total se calcula con el plan y las ventas de toda la unidad.</p>':''}
     ${!comparable?'<p>La semana excede las fechas del ranking. Revisa el período antes de comparar.</p>':w&&cut>=w.end_date?'<p>El ranking ya cubre esta semana. Ajusta el resto del mes en una semana posterior al corte.</p>':''}
   </section>`;
 }
