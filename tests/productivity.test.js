@@ -3,7 +3,7 @@ import {parseProductivity,summarize} from '../src/commercial/productivity-model.
 import {createReportChat} from '../src/commercial/chat.js';
 import {actuals,officialSales} from '../src/commercial/actuals.js';
 import {compareWeek} from '../src/commercial/comparison.js';
-import {applyRanking,rankedUf} from '../src/commercial/ranking.js';
+import {applyRanking,carryRanking,rankedUf} from '../src/commercial/ranking.js';
 import {UNITS} from '../src/commercial/model.js';
 
 function workbook(){
@@ -31,6 +31,38 @@ test('cuadra ejecutivo, coordinación, unidad y total sin exportar identificador
     book.Sheets[sheet][ref].v=v;
     expect(()=>parseProductivity(book)).toThrow();
   }
+});
+test('importa los tres indicadores de Equipos sin redondear ni convertir datos ausentes en cero',()=>{
+  const book=workbook(),sheet=book.Sheets.Equipos;
+  const headers={E7:'Activación por mes comercial',I7:'Productividad por Ventas del equipo',M7:'Productividad promedio del equipo',
+    E8:46235,F8:46296,G8:46327,I8:46235,J8:46266,K8:46296,L8:46327,M8:46266,N8:46296,O8:46327};
+  for(const [ref,v] of Object.entries(headers))sheet[ref]={v};
+  for(let i=9;i<=11;i++){
+    for(const col of 'EFGIJKLMNO')sheet[col+i]={v:'Sin datos'};
+  }
+  sheet.I9={v:1.234};
+  sheet.O9={v:0};
+  const r=parseProductivity(book);
+  expect(r.indicatorMonths.average).toEqual(['2026-09','2026-10','2026-11']);
+  expect(r.units.PIONEROS[0].indicators).toEqual({activation:[null,null,null,1],teamSales:[1.234,null,null,null],average:[null,null,0]});
+});
+test('conserva el ranking previo y su fecha al publicar una dotación más reciente',()=>{
+  const r=parseProductivity(workbook());
+  const period={month:r.month,start:'2026-12-05',end:'2027-01-04'};
+  const previous=structuredClone(r);
+  previous.ranking=[period];
+  for(const [unit,groups] of Object.entries(previous.units)){
+    const group=groups[0];
+    group.rank={[r.month]:{...period,unit,total:500.23,uf:499.01,reconciled:true}};
+    group.officialDays={[r.cut]:{sales:1,uf:500.23}};
+  }
+  r.cut='2026-12-20';
+  r.units.MATRIX.unshift({name:'Otra coordinación',people:[]});
+  const next=carryRanking(r,previous);
+  expect(next.rankCut).toBe(previous.cut);
+  expect(rankedUf(next.units.MATRIX,r.month)).toBe(500.23);
+  expect(next.units.MATRIX.map(g=>g.rank[r.month].uf)).toEqual([null,499.01]);
+  expect(next.units.MATRIX.filter(g=>g.officialDays)).toHaveLength(1);
 });
 test('conversa sobre el corte, conserva equipo, evita ambigüedad y corrige errores',()=>{
   const report=parseProductivity(workbook());

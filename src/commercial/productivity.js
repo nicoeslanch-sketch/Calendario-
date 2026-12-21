@@ -1,11 +1,10 @@
 import { closingView, workspaceTeams, preserveClosings } from './closing.js';
 import { sidebar } from './navigation.js';
 import { sectionKeys } from './sections.js';
-import { UNITS, cards, esc, fmt, options, showDay, table } from './model.js';
-import { pct } from './insights.js';
-import { readProductivity, summarize } from './productivity-model.js';
+import { UNITS, cards, esc, options, showDay, table } from './model.js';
+import { indicatorColumns, readProductivity, summarize } from './productivity-model.js';
 import { officialSales } from './actuals.js';
-import { monthName, rankedUf, readRanking } from './ranking.js';
+import { carryRanking, monthName, rankedUf, readRanking } from './ranking.js';
 import { charts, drawCharts } from './charts.js';
 import { mountChat } from './chat.js';
 import './commercial.css';
@@ -21,6 +20,9 @@ document.body.classList.add('commercial');
 document.title=title+' · Santa Clara';
 let token='',versions={},preview,report,expiry,chat;
 const el=id=>document.getElementById(id);
+const integers=new Intl.NumberFormat('es-CL',{maximumFractionDigits:0});
+const fmt=value=>value==null?'—':integers.format(value);
+const pct=value=>value==null?'—':fmt(value)+' %';
 const normalized=value=>value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'');
 const month=period=>new Date(period+'-01T12:00:00Z').toLocaleDateString('es-CL',{month:'long',year:'numeric',timeZone:'UTC'});
 const errors={denied:'Acceso denegado. Revisa tus datos o vuelve a entrar.',wait:'Espera cinco minutos antes de volver a intentar.',email:'Usa un correo de Gerencia distinto al de las jefaturas y Administración.',invalid:'El informe no tiene el formato esperado.',conflict:'Este corte cambió. Vuelve a elegir el archivo para revisar la nueva versión.'};
@@ -108,22 +110,18 @@ async function consoleView(){
     if(files.length===2&&!ranking)throw Error('Incluye «Ranking» en el nombre del segundo archivo.');
     notify('Validando totales y coordinaciones…');
     const result=await rpc('list');
-    const base=file?await readProductivity(await file.arrayBuffer()):(await rpc('read',{scope:'Gerencia'})).report;
+    const latest=Object.keys(result.versions).length?(await rpc('read',{scope:'Gerencia'})).report:null;
+    const base=file?await readProductivity(await file.arrayBuffer()):latest;
     if(!base)throw Error('Selecciona el Excel de productividad junto con el ranking.');
-    if(!ranking&&result.versions[base.cut]){
-      const previous=await rpc('read',{scope:'Gerencia',cut:base.cut});
-      if(previous.report?.ranking)throw Error('Este corte tiene un ranking. Inclúyelo para mantener las UF oficiales.');
-    }
+    const existing=result.versions[base.cut]&&latest?.cut!==base.cut
+      ?(await rpc('read',{scope:'Gerencia',cut:base.cut})).report:latest;
     if(ranking){
       base.rankCut=el('rankCut').value||base.rankCut||base.cut;
       if(base.rankCut<base.cut)throw Error('El ranking debe cubrir al menos el corte de productividad.');
     }
-    const r=ranking?await readRanking(base,await ranking.arrayBuffer()):base;
-    if(Object.keys(result.versions).length){
-      const latest=(await rpc('read',{scope:'Gerencia'})).report;
-      preserveClosings(r,latest);
-      if(result.versions[r.cut]&&latest?.cut!==r.cut)preserveClosings(r,(await rpc('read',{scope:'Gerencia',cut:r.cut})).report);
-    }
+    const r=ranking?await readRanking(base,await ranking.arrayBuffer()):carryRanking(base,existing);
+    if(latest)preserveClosings(r,latest);
+    if(existing&&existing!==latest)preserveClosings(r,existing);
     if(token!==session)return;
     versions=result.versions;preview=r;
     const replace=versions[r.cut];
@@ -172,18 +170,30 @@ function alertPill(label){
 const htmlRow=(cells,cls='')=>`<tr class="${cls}">${cells.map(v=>`<td>${v}</td>`).join('')}</tr>`;
 const groupName=g=>`${esc(g.name)}<small>${esc([g.team,g.unit].filter(Boolean).join(' · '))}</small>`;
 function groupTable(groups){
-  const head=['Coordinador','Dotación','Rojas','Amarillas','Verdes','Nuevos','Negocios','Cero ventas',
-    ...(report.ranking?.map(p=>monthName(p.month)+' · UF')||['UF dotación'])];
+  const months=report.indicatorMonths??{activation:[report.month],teamSales:[report.prodMonth],average:[report.prodMonth]};
+  const columns=indicatorColumns.map(spec=>({...spec,months:months[spec.key]}));
+  const headCell=label=>`<th scope="col" rowspan="2">${esc(label)}</th>`;
+  const totals=['Nuevos','Negocios','Cero ventas',...(report.ranking?.map(p=>monthName(p.month)+' · UF')||['UF dotación'])];
+  const head=`<thead><tr>${['Coordinador','Dotación'].map(headCell).join('')}
+    ${columns.map(c=>`<th scope="colgroup" colspan="${c.months.length}">${esc(c.label)}</th>`).join('')}
+    ${totals.map(headCell).join('')}</tr>
+    <tr>${columns.flatMap(c=>c.months.map(m=>`<th scope="col" title="${esc(month(m))}">${monthName(m).slice(0,3)}.</th>`)).join('')}</tr></thead>`;
   const rows=groups.map(g=>{
     const m=summarize([g]);
-    const count=label=>m.people.some(p=>p.alert)?m.people.filter(p=>p.alert?.startsWith(label)).length:'—';
+    const indicators=g.indicators??{activation:[m.activation==null?null:m.activation/100],teamSales:[null],average:[m.productivity]};
+    const metrics=columns.flatMap(c=>c.months.map((_,i)=>{
+      const value=indicators[c.key]?.[i];
+      return c.percent&&value!=null?pct(value*100):fmt(value);
+    }));
+    const newcomers=m.people.some(p=>p.alert)?m.people.filter(p=>p.alert?.startsWith('Nuevo')).length:'—';
     return htmlRow([
       `<button class="sc-link" data-group="${g.index}">${groupName(g)}</button>`,m.count,
-      ...['Roja','Amarilla','Verde','Nuevo'].map((label,i)=>`<span class="sc-pill ${['red','yellow','green',''][i]}">${count(label)}</span>`),
+      ...metrics,newcomers,
       report.ranking?fmt(officialSales([g],report.month,true)):m.sales,m.zeros?`<button class="sc-link" data-zero-group="${g.index}">${m.zeros}</button>`:0,
       ...(report.ranking?.map(p=>fmt(g.rank?.[p.month]?.uf))||[fmt(m.uf)])]);
   }).join('');
-  return table(head,rows);
+  return `<div class="scroll" tabindex="0" aria-label="Indicadores de equipos">
+    <table class="prod-indicators">${head}<tbody>${rows}</tbody></table></div>`;
 }
 function executiveTable(groups,query){
   const headings=(report.prodMonths||[report.prodMonth]).map(m=>monthName(m).slice(0,3)+'.');
@@ -234,7 +244,7 @@ function draw(selected,datesList){
     ${manager&&!selected?charts(units.map(([name,list])=>{
       const summary=summarize(list);
       return {name,...summary,sales:ranked?officialSales(list,report.month):summary.sales,uf:ranked?rankedUf(list,report.month):summary.uf};
-    }),[['UF del mes','uf'],['Cero ventas','zeros'],['Negocios del mes','sales']]):''}
+    }),[['UF del mes','uf'],['Cero ventas','zeros'],['Negocios del mes','sales']],{wholeNumbers:true}):''}
     <nav class="sc-switch" aria-label="Vista de productividad">${Object.entries(modeNames).map(([id,label])=>`<button data-mode="${id}">${label}</button>`).join('')}</nav>
     <div class="toolbar">
     <label>Coordinador<select id="coord"><option value="">Todos</option>${options(groups.map(g=>[String(g.index),g.name+(g.team?' · '+g.team:'')]),'')}</select></label>
@@ -246,10 +256,10 @@ function draw(selected,datesList){
     const q=normalized(el('find').value.trim());
     const list=groups.filter(g=>el('coord').value===''||String(g.index)===el('coord').value);
     const filtered=list.filter(g=>normalized([g.name,g.team,...g.people.map(p=>p.name)].join(' ')).includes(q));
-    const html=mode==='closing'?closingView(report,filtered,teams,choice,true):mode==='zero'?zeroTable(list,q):mode==='people'?executiveTable(list,q):filtered.length?groupTable(filtered):'';
+    const html=mode==='closing'?closingView(report,filtered,teams,choice,true,fmt):mode==='zero'?zeroTable(list,q):mode==='people'?executiveTable(list,q):filtered.length?groupTable(filtered):'';
     el('groups').innerHTML=html||'<p>No hay coincidencias para este filtro.</p>';
     for(const b of root.querySelectorAll('[data-mode]'))b.setAttribute('aria-pressed',String(mode===b.dataset.mode));
-    el('explain').textContent=mode==='closing'?'Los totales de unidad provienen del ranking. El detalle puede diferir si hubo cambios de dotación.':mode==='teams'?'Selecciona un coordinador para ver a sus ejecutivos o la cifra en cero para ver sus nombres. El guion indica que el equipo no figura en ese ranking.':
+    el('explain').textContent=mode==='closing'?'Los totales de unidad provienen del ranking. El detalle puede diferir si hubo cambios de dotación.':mode==='teams'?'Activación: vendedores con venta válida por dotación promedio. Ventas del equipo: ventas válidas por dotación promedio. Promedio: productividad individual de la dotación vigente, incluidos los ceros. — indica dato sin publicar.':
       mode==='people'?'La productividad corresponde a los cuatro meses indicados. «n.a.» indica un mes no aplicable. Las UF individuales corresponden a la dotación del Excel de productividad.':
       'Se muestran las personas clasificadas como cero venta en el corte seleccionado.';
   }
