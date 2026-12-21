@@ -79,3 +79,28 @@ export function rankedUf(groups,month,team=false){
   if(team)return sumUf(ranks.map(r=>r.uf));
   return sumUf([...new Map(ranks.map(r=>[r.unit,r.total])).values()]);
 }
+
+// A newer productivity sheet can arrive between official ranking releases.
+export function carryRanking(report,previous){
+  if(!previous?.ranking||previous.month!==report.month)return report;
+  const units={};
+  for(const [unit,groups] of Object.entries(report.units)){
+    const prior=previous.units[unit]??[];
+    const removed=prior.some(g=>!groups.some(next=>plain(next.name)===plain(g.name)));
+    if(!prior.length||removed)throw Error('Cambió la coordinación. Incluye el ranking para conciliar el corte.');
+    const officialDays=prior.find(g=>g.officialDays)?.officialDays;
+    units[unit]=groups.map((g,i)=>{
+      const match=prior.find(p=>plain(p.name)===plain(g.name));
+      const rank=match?.rank??Object.fromEntries(previous.ranking.map(p=>[
+        p.month,{...p,unit,total:prior[0].rank[p.month].total,uf:null,reconciled:false},
+      ]));
+      return {
+        ...g,rank,
+        ...(match?.team ? {team:match.team} : {}),
+        ...(match?.teamDays ? {teamDays:match.teamDays} : {}),
+        ...(i===0 && officialDays ? {officialDays} : {}),
+      };
+    });
+  }
+  return {...report,units,ranking:previous.ranking,rankCut:previous.rankCut||previous.cut};
+}

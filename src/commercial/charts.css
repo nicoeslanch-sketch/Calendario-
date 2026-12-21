@@ -18,6 +18,10 @@
 .prod-sheet .prod-zero{color:#9a3700;font-weight:650}
 .prod-sheet input[type=checkbox]{width:auto}
 .prod-sheet .toolbar{flex-wrap:wrap}
+.prod-indicators th[colspan]{text-align:center;vertical-align:bottom}
+.prod-indicators :is(th,td):not(:first-child){white-space:nowrap}
+.prod-indicators td:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.prod-indicators th[rowspan]{vertical-align:bottom}
 .prod-sheet h1{overflow-wrap:anywhere}
 @media(max-width:580px){.sc-switch a{margin:6px 0}.prod-form{padding:15px}.sc-charts figure{padding:14px}}
 

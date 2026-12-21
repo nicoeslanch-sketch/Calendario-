@@ -19,6 +19,11 @@ function amount(v,ref,optional=false){
   return v;
 }
 const avg=values=>values.length?values.reduce((n,v)=>n+v,0)/values.length:null;
+export const indicatorColumns=[
+  {key:'activation',label:'Activación por mes comercial',cols:['E','F','G','H'],percent:true},
+  {key:'teamSales',label:'Productividad por Ventas del equipo',cols:['I','J','K','L']},
+  {key:'average',label:'Productividad promedio del equipo',cols:['M','N','O']},
+];
 export function summarize(groups){
   const people=groups.flatMap(g=>g.people);
   const base=groups.every(g=>g.base!=null&&g.sellers!=null);
@@ -52,6 +57,10 @@ export function parseProductivity(book){
   if(!['SAUCE','SAUSE'].includes(plain(e('J8')))||plain(e('K8'))!=='ALERTA AL CIERRE'||plain(e('P8'))!=='DIAS SIN VENDER')throw Error('Revisa las columnas SAUCE, alerta y días sin vender.');
   if(prodCut>cut||date(g('H8'),'Equipos H8').slice(0,7)!==month)throw Error('Las fechas de corte y el mes de activación no coinciden.');
   if(['B6','D6','H6'].some(c=>plain(d(c))!=='TODOS'))throw Error('Selecciona Todos en los filtros de Dashboard y guarda el Excel.');
+  const hasIndicators=indicatorColumns.every(({label,cols})=>plain(g(cols[0]+'7'))===plain(label));
+  const indicatorMonths=hasIndicators?Object.fromEntries(indicatorColumns.map(({key,cols})=>[
+    key,cols.map(col=>date(g(col+'8'),'Equipos '+col+'8').slice(0,7)),
+  ])):null;
   const groups=new Map(),ids=new Set(),heads=new Map();
   for(let i=9;i<=200;i++){
     const type=plain(g('A'+i));
@@ -68,7 +77,10 @@ export function parseProductivity(book){
     const rate=amount(g('H'+i),'Equipos H'+i,true);
     if((base>0&&sellers!=null&&(rate==null||Math.abs(sellers/base-rate)>0.00001))||
        (sellers!=null&&!Number.isInteger(sellers)))throw Error('Revisa la activación en Equipos H'+i+'.');
-    groups.set(key,{unit,name,base,sellers,people:[],check:[g('D'+i),g('U'+i),g('V'+i),g('W'+i)]});
+    const indicators=hasIndicators?Object.fromEntries(indicatorColumns.map(({key,cols})=>[
+      key,cols.map(col=>amount(g(col+i),'Equipos '+col+i,true)),
+    ])):null;
+    groups.set(key,{unit,name,base,sellers,indicators,people:[],check:[g('D'+i),g('U'+i),g('V'+i),g('W'+i)]});
   }
   for(let i=9;i<=608;i++){
     const id=plain(e('A'+i)).replaceAll(' ','');
@@ -104,11 +116,13 @@ export function parseProductivity(book){
     const list=[...groups.values()].filter(x=>x.unit===unit);
     for(const group of list)check([group],group.check,group.name);
     check(list,heads.get(unit),unit);
-    units[unit]=list.map(({name,base,sellers,people})=>({name,base,sellers,people}));
+    units[unit]=list.map(({name,base,sellers,indicators,people})=>({
+      name,base,sellers,people,...(indicators?{indicators}:{}),
+    }));
   }
   check(Object.values(units).flat(),[d('A11'),d('I11'),d('M11'),d('E11')],'Dashboard');
   if(!ids.size)throw Error('No hay ejecutivos vigentes en la planilla.');
-  return {cut,prodCut,month,prodMonth,prodMonths,units};
+  return {cut,prodCut,month,prodMonth,prodMonths,units,...(indicatorMonths?{indicatorMonths}:{})};
 }
 export async function readProductivity(bytes){
   if(!bytes.byteLength||bytes.byteLength>24*1024*1024)throw Error('Elige un Excel de hasta 24 MB.');

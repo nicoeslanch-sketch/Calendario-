@@ -1,5 +1,4 @@
 import { fmt, ratio, esc, showDay, table } from './model.js';
-import { pct } from './insights.js';
 import { monthName, rankedUf } from './ranking.js';
 import { matchPeople, words, fold } from './chat-names.js';
 import { readTeam } from './public-workspace.js';
@@ -37,17 +36,17 @@ export function coordinatorGoal(g,t,month){
   return target>0?Number(target):null;
 }
 
-export function progressOf(g,month,teams,archived=false){
+export function progressOf(g,month,teams,archived=false,format=fmt){
   const saved=g.closings?.[month];
   const target=saved?.target??(archived?null:coordinatorGoal(g,teams.find(t=>t.unit===g.unit),month));
   const net=g.rank?.[month]?.uf??null;
   const amount=saved?.issued??net;
   const rate=ratio(amount,target);
-  const status=target==null?'Sin meta':rate==null?'Sin dato':amount>=target?'Cumplida':'Faltan '+fmt(target-amount)+' UF';
+  const status=target==null?'Sin meta':rate==null?'Sin dato':amount>=target?'Cumplida':'Faltan '+format(target-amount)+' UF';
   return {net,amount,target,rate,status,saved};
 }
 
-export function closingView(report,groups,teams,choice,link=false){
+export function closingView(report,groups,teams,choice,link=false,format=fmt){
   const pair=report.ranking.slice(-2).reverse().map(p=>p.month);
   const months=choice==='both'?pair.slice().reverse():[pair.includes(choice)?choice:pair[0]];
   const modes=[...pair,'both'];
@@ -56,22 +55,22 @@ export function closingView(report,groups,teams,choice,link=false){
   const all=[...scope].flatMap(unit=>report.units[unit]||[]);
   const filtered=groups.length<all.length;
   const issued=months.map(m=>all.find(g=>g.closings?.[m])?.closings[m]);
-  const rows=groups.map(g=>({g,points:months.map((m,i)=>progressOf(g,m,teams,!!issued[i]))}))
+  const rows=groups.map(g=>({g,points:months.map((m,i)=>progressOf(g,m,teams,!!issued[i],format))}))
     .sort((a,b)=>(b.points.at(-1).rate??-Infinity)-(a.points.at(-1).rate??-Infinity)||a.g.name.localeCompare(b.g.name,'es'));
   const titles=months.map((month,i)=>{
     const points=rows.map(r=>r.points[i]);
     const goals=points.filter(p=>p.target!=null);
     const won=goals.filter(p=>p.rate>=100);
     const total=rankedUf(groups,month,filtered);
-    return `<div><strong>${monthName(month)} · ${fmt(total)} UF netas</strong><br>${goals.length?won.length+' de '+goals.length+' metas cumplidas':'Sin metas cargadas'}${goals.length&&goals.length<points.length?' · '+(points.length-goals.length)+' sin meta':''}</div>`;
+    return `<div><strong>${monthName(month)} · ${format(total)} UF netas</strong><br>${goals.length?won.length+' de '+goals.length+' metas cumplidas':'Sin metas cargadas'}${goals.length&&goals.length<points.length?' · '+(points.length-goals.length)+' sin meta':''}</div>`;
   });
   const comparison=months.length>1;
   const head=['Coordinador',...months.flatMap((m,i)=>comparison?[monthName(m)+' · UF netas',...(issued[i]?['UF emitidas']:[]),'Meta UF',issued[i]?'Avance emitido':'Avance neto']:['UF netas',...(issued[i]?['UF emitidas']:[]),'Meta UF','Avance','Estado'])];
   const body=rows.map(({g,points})=>{
     const name=link?`<button class="sc-link" data-group="${g.index}">${esc(g.name)}</button>`:esc(g.name);
     const cells=points.map((p,i)=>{
-      const rate=`<span class="sc-pill ${p.rate>=100?'green':''}">${pct(p.rate)}</span>`;
-      return `<td>${fmt(p.net)}</td>${issued[i]?'<td>'+fmt(p.saved?.issued)+'</td>':''}<td>${fmt(p.target)}</td><td>${rate}${comparison?'<small>'+p.status+'</small>':''}</td>${comparison?'':'<td>'+p.status+'</td>'}`;
+      const rate=`<span class="sc-pill ${p.rate>=100?'green':''}">${p.rate==null?'—':format(p.rate)+' %'}</span>`;
+      return `<td>${format(p.net)}</td>${issued[i]?'<td>'+format(p.saved?.issued)+'</td>':''}<td>${format(p.target)}</td><td>${rate}${comparison?'<small>'+p.status+'</small>':''}</td>${comparison?'':'<td>'+p.status+'</td>'}`;
     });
     return `<tr><td>${name}<small>${esc(g.unit)} · ${esc(g.team)}</small></td>${cells.join('')}</tr>`;
   });
