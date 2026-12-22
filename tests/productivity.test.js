@@ -64,6 +64,23 @@ test('conserva el ranking previo y su fecha al publicar una dotación más recie
   expect(next.units.MATRIX.map(g=>g.rank[r.month].uf)).toEqual([null,499.01]);
   expect(next.units.MATRIX.filter(g=>g.officialDays)).toHaveLength(1);
 });
+test('consulta los indicadores por mes y mantiene el equipo al repreguntar',()=>{
+  const report=parseProductivity(workbook());
+  report.indicatorMonths={activation:['2026-10','2026-11','2026-12'],teamSales:['2026-10','2026-11'],average:['2026-10','2026-11']};
+  const [group]=report.units.MATRIX;
+  group.name='Patricia Aponte';group.indicators={activation:[0.49,0.57,0.625],teamSales:[2.1,1.24],average:[null,0]};
+  const chat=createReportChat(),ask=q=>chat.ask(q,{report});
+  expect(ask('actvacion de paty ponte en novienbre')).toContain('Patricia Aponte · 57 %');
+  expect(ask('y el mes anterior')).toContain('Patricia Aponte · 49 %');
+  expect(ask('compara octubre y noviembre')).toContain('Patricia Aponte · 49 % → 57 % · +8 pp');
+  expect(ask('¿y prod por ventas del equipo?')).toContain('Patricia Aponte · 1');
+  expect(ask('prod promedio de Patricia en octubre y noviembre')).toContain('Sin dato → 0');
+  expect(ask('activación de Patricia en septiembre')).toContain('Patricia Aponte · Sin dato');
+  expect(ask('qué diferencia hay entre los tipos de productividad')).toContain('dotación promedio del mes');
+  expect(ask('prod de Juana en octubre')).toContain('Díaz Juana · 0');
+  const scoped={...report,units:{MATRIX:report.units.MATRIX}};
+  expect(chat.ask('activacion de Rodolfo Bravo',{report:scoped})).toContain('solo puedo consultar MATRIX');
+});
 test('conversa sobre el corte, conserva equipo, evita ambigüedad y corrige errores',()=>{
   const report=parseProductivity(workbook());
   const chat=createReportChat(),ask=q=>chat.ask(q,{report});
