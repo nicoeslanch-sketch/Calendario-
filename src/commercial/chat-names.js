@@ -40,8 +40,9 @@ const shortcuts={paty:'patricia',pati:'patricia',patty:'patricia',patti:'patrici
   kuantas:'cuantas',kuantos:'cuantos',cuantoas:'cuantas',cmo:'como',dnd:'donde',cuantass:'cuantas',
   lleba:'lleva',yeba:'lleva',yeva:'lleva',yebamos:'llevamos',lleban:'llevan',ufss:'ufs',uff:'uf',
   coordi:'coordinador',coord:'coordinador',supervisora:'coordinadora',ejec:'ejecutivo',ejecus:'ejecutivos',
-  vtas:'ventas',vta:'venta',entrev:'entrevistas',entrv:'entrevistas',entres:'entrevistas',vendioo:'vendio'};
-const corrections=words('cuantas cuantos cuanta cuanto cuando quienes quien tiene lleva llevan llevamos tiene tienen ventas venta vendido vendio entrevistas entrevista ejecutiva ejecutivo ejecutivos ejecutivas coordinador coordinadora coordinadores coordinadoras supervisora vendedor vendedora productividad activacion ultima ultimo proyeccion porcentaje cumplimiento objetivos dotacion formulario formularios semana mensual diciembre noviembre pendientes');
+  vtas:'ventas',vta:'venta',entrev:'entrevistas',entrv:'entrevistas',entres:'entrevistas',vendioo:'vendio',
+  activ:'activacion',actv:'activacion',productiv:'productividad',produc:'productividad',prod:'productividad',prom:'promedio',sept:'septiembre'};
+const corrections=words('cuantas cuantos cuanta cuanto cuando quienes quien tiene lleva llevan llevamos tiene tienen ventas venta vendido vendio entrevistas entrevista ejecutiva ejecutivo ejecutivos ejecutivas coordinador coordinadora coordinadores coordinadoras supervisora vendedor vendedora productividad activacion ultima ultimo proyeccion porcentaje cumplimiento objetivos dotacion formulario formularios semana mensual septiembre octubre noviembre diciembre pendientes');
 export function normalizeQuery(input,names=new Set()){
   return words(input).map(w=>{
     if(names.has(w))return w;
