@@ -16,9 +16,9 @@ export function drawCharts(root){
     const {labels,series,line,percent,horizontal,wholeNumbers}=JSON.parse(canvas.dataset.chart);
     const format=numberFormat(wholeNumbers);
     const datasets=series.map(({name,values},i)=>({
-      label:name,data:values,backgroundColor:line?'#08765d19':series.length===1?colors:palette[i],
-      borderColor:'#08765d',borderWidth:line?3:0,pointBackgroundColor:'#08765d',pointRadius:3,
-      fill:!!line,tension:0.2,borderRadius:5,maxBarThickness:42,
+      label:name,data:values,backgroundColor:line?colors[i%colors.length]+'24':series.length===1?colors:palette[i],
+      borderColor:colors[i%colors.length],borderWidth:line?3:0,pointBackgroundColor:colors[i%colors.length],pointRadius:3,
+      fill:!!line&&series.length===1,tension:0.2,borderRadius:5,maxBarThickness:42,
     }));
     const numbers={beginAtZero:true,suggestedMax:percent?100:undefined,grace:'12%',grid:{color:'#e2eae9'},border:{display:false},
       ticks:{maxTicksLimit:5,precision:wholeNumbers?0:undefined,callback:n=>format(n)+(percent?'%':'')}};

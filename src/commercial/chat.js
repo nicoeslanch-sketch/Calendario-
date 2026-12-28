@@ -1,3 +1,4 @@
+import { operationsTopic, operationsResponse } from './operations-chat.js';
 import { workspaceTeams } from './closing.js';
 import { intentFor, performanceResponse } from './performance-chat.js';
 import { indicatorExplanation, indicatorFollow, indicatorReply, indicatorTopic } from './indicator-chat.js';
@@ -154,6 +155,8 @@ export function answer(input,ctx,last=null,remember=()=>{},model=null,selectedId
   });
   const names=new Set([...Object.keys(UNITS),...Object.values(UNITS),...people.map(p=>p.name)].flatMap(words));
   const query=normalizeQuery(input,names).replace(/\b(a la fecha|hasta el momento|hasta ahora|en lo que va del mes)\b/g,'mes').replace(/\b(?:wena|holaa+|hola|buenas|oye|porfa|por favor|compa|consulta)\b/g,' ').trim().replace(/\s+/g,' ').replace(/\b(?:la gente de|los de|el grupo de)\b/g,'equipo de').replace(/\b(?:colaboradores|vendedoras|asesoras|ejecs)\b/g,'ejecutivos').replace(/\b(?:los cabros|los chiquillos)\b/g,'equipo').replace(/\b(?:coordinaciones|coordinas|coordis)\b/g,'coordinadores').replace(/\b(?:la otra vez|semana recien pasada)\b/g,'semana pasada').replace(/\bu f s?\b/g,'uf').replace(/\bventa[s]? cerradas?\b/g,'ventas');
+  const operation=operationsResponse(query,ctx);
+  if(operation)return operation;
   if(/^(gracias|muchas gracias|te pasaste|genial gracias|perfecto gracias)$/.test(query))return '¡De nada! Puedes seguir con otra pregunta.';
   if(!query||['hola','ayuda','que puedo preguntar','que puedes hacer'].includes(query))return hints;
   if(/^(reiniciar|borrar contexto|nueva consulta|empezar de nuevo)$/.test(query)){
@@ -398,6 +401,7 @@ import { rankedUf, monthName } from './ranking.js';
 import { summarize } from './productivity-model.js';
 
 const productQuestions=['¿Quién lleva más UF?','¿Quiénes siguen en cero?','¿Cómo va la activación por coordinador?','Compara la productividad promedio de octubre y noviembre','¿Qué diferencia hay entre los tipos de productividad?'];
+const zeroSalesQuery=q=>/\b(?:(?:cero|ceros|0)(?: ventas?)?|sin ventas?|no (?:ha[n]? |me ha[n]? )?(?:vendido|vendieron|vende[n]?)|no (?:se )?estrena[n]?|sin vender)\b/.test(q);
 function reportTopic(input){
   const q=normalizeQuery(input);
   const tokens=words(q);
@@ -448,8 +452,8 @@ export function createReportChat(){
       if(definition)return definition;
       const recognized=indicatorTopic(q);
       const inherited=follow&&last.indicator&&!/\b(uf|ufs|cero|ultim[ao]|vende|ventas|negocios|entrevistas?|proyeccion|semana|minutas?|tareas?|formularios?|compromisos?|metas?)\b/.test(q)?last.indicator:null;
-      const indicator=r.indicatorMonths&&(recognized||inherited);
-      const intent=indicator?null:intentFor(q)||(follow&&last.intent&&!reportTopic(q)&&!/productividad|venta|cero/.test(q)?{...last.intent,q,compare:/compar|versus/.test(q)}:null);
+      const indicator=!zeroSalesQuery(q)&&r.indicatorMonths&&(recognized||inherited);
+      const intent=indicator||zeroSalesQuery(q)?null:intentFor(q)||(follow&&last.intent&&!reportTopic(q)&&!/productividad|venta|cero/.test(q)?{...last.intent,q,compare:/compar|versus/.test(q)}:null);
       if(intent&&follow){
         if(/\b(reales?|oficiales?|netas?|del ranking)\b/.test(q)&&!intentFor(q)){
           intent.type='real';intent.plan=false;intent.reported=false;
@@ -475,14 +479,14 @@ export function createReportChat(){
       const initialUnits=[selected].filter(Boolean);
       const units=explicit.length?explicit:all?Object.keys(r.units):((performance||indicator)&&!follow||newName)?initialUnits:last?.units||initialUnits;
       const groups=Object.entries(r.units).filter(([key])=>!units.length||units.includes(key)).flatMap(([unit,list])=>list.map((g,i)=>({...g,unit,key:String(i)})));
-      const byGroup=/\b(por|cada|segun|los) (coordinador|coordi|equipo)/.test(q)||/coordinador.*(mas|menos|mejor|peor|mayor|menor)|ranking.*coordinador/.test(q);
+      const byGroup=/\b(por|cada|segun|los) (coordinador|coordi|equipo)/.test(q)||/coordinador.*(mas|menos|mejor|peor|mayor|menor)|(?:ranking|top).*coordinador/.test(q);
       const ranked=/\b(mas|menos|mejor|peor|ranking|mayor|menor|lidera|primero|puntero|encabeza|ganando|delantera|top)\b/.test(q)&&!/tiempo|dias|hace|ranking oficial/.test(q)||!!(follow&&last.ranked&&!/por |cada |solo /.test(q));
       const byUnit=/\b(por|cada|segun|los) (jefe|unidad|jv)/.test(q)||(ranked&&/jefe|unidad/.test(q));
       const byPerson=/\b(por|cada|segun|los) (ejecutiv|vendedor)/.test(q)||(ranked&&!byUnit&&/ejecutiv|vendedor/.test(q));
       const zeros=/\b(cero|ceros|0|sin ventas?|no (han |ha )?vendido|no vendieron|no vende[n]?|no (se )?estrena[n]?|sin vender)\b/.test(q);
       const oldest=/mas (tiempo|dias)|hace mas|mas antigu/.test(q);
       const lastSale=oldest||/ultima.*(venta|vend)|cuando.*vend|hace cuanto/.test(q);
-      const metric=lastSale?'last':like('activacion')?'activation':like('productividad')||like('productividades')?'productivity':
+      const metric=lastSale?'last':zeros?'zero':like('activacion')?'activation':like('productividad')||like('productividades')?'productivity':
         /\b(uf|ufs|u f|unidades de fomento)\b/.test(q)?'uf':zeros?'zero':/\b(ventas?|vendido|negocios|vendieron)\b/.test(q)?'sales':last?.metric;
       const rest=tokens.filter(w=>!/^(?:20\d\d|informa\w*|declara\w*|reporte\w*|cargaron|ingresaron|anotaron|neto|neta|real|oficiales|proyec\w*|plan\w*|entrev\w*|semana\w*|hoy|ayer|cumpli\w*|cerr\w*|cierre|ritmo|actual|emitid\w*|bonolandia|estimacion|pronostic\w*|falta\w*|meta\w*|objetivos?|anterior|pasad[oa]|vigente|resum\w*|balance|panorama|respecto|meses|pronostico|versus|diferencia|contra|compar\w*|delantera|puntero|encabeza|ambos|esta|anuales|fuera|comercial|hablaron|detalle|mes|datos|periodo|misma|mas|han|llego|llegaron|quedo|lograron|alcanzo|alcanzaron|vendido|total|global|nos|u[fs]+)$/.test(w)&&w.length>=3&&!months.includes(w)&&!['alerta','sauce','netas','oficial','reales'].includes(w)&&!stop.has(w)&&!isConversationWord(w)&&
         !words((personFirst?Object.keys(UNITS):Object.entries(UNITS).flat()).join(' ')).includes(w)&&
@@ -533,6 +537,8 @@ export function createReportChat(){
       }
       if(!metric&&!person&&!/como|resumen|avance/.test(q))return 'Puedo revisar quiénes van en cero, la última venta, UF, activación y productividad. Prueba con el nombre de un ejecutivo.';
       const mode=metric||'summary';
+      if(mode==='zero'&&/\b(?:mes (?:pasado|anterior)|octubre|noviembre|septiembre|agosto)\b/.test(q)&&!q.includes(fold(monthName(r.month))))
+        return 'Los cero ventas disponibles corresponden a '+monthName(r.month)+' · corte '+showDay(r.cut)+'.';
       const requested=months.findIndex(m=>tokens.includes(m));
       const period=requested<0?r.month:r.ranking?.find(p=>Number(p.month.slice(5))===requested+1)?.month;
       if((mode==='uf'||mode==='sales')&&requested>=0&&(!period||((person&&!person.people||byPerson)&&period!==r.month)))return 'No hay cifras de ese mes para este detalle.';
@@ -562,7 +568,7 @@ export function createReportChat(){
         }
         if(mode==='zero'){
           const lines=m.people.filter(p=>p.zero).map(p=>p.name+' · '+sale(p));
-          return m.zeros+' de '+m.count+' en cero'+(!byGroup&&!byUnit&&lines.length?'\n'+lines.join('\n'):'');
+          return m.zeros+' de '+m.count+' en cero'+(!byGroup&&!byUnit&&!/cuantos|cuantas|cantidad|total/.test(q)&&lines.length?'\n'+lines.join('\n'):'');
         }
         if(mode==='activation')return 'Activación · '+pct(m.activation);
         if(mode==='productivity')return 'Productividad · '+fmt(m.productivity)+' ('+r.prodMonth+', corte '+showDay(r.prodCut)+')';
@@ -685,6 +691,15 @@ export function mountChat(context,scope='',product=false) {
     log.append(loading);
     log.scrollTop=log.scrollHeight;
     try {
+      const operation=operationsTopic(q);
+      if(operation){
+        const contextData=await context();
+        const data=product?{...contextData,teams:await workspaceTeams([contextData.selected].filter(Boolean).length
+          ?[contextData.selected]:Object.keys(contextData.report.units))}:contextData;
+        loading.remove();
+        append(operationsResponse(q,data,operation));
+        return;
+      }
       const explanation=indicatorExplanation(q);
       if(explanation){
         loading.remove();

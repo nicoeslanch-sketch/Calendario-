@@ -7,6 +7,7 @@ import { mountChat } from './chat.js';
 import { sumUf } from './uf-daily.js';
 import './commercial.css';
 import './team.css';
+import { offsetDay, monday } from './model.js';
 import { compareWeek, comparisonTable, comparisonCharts, cutoffNote } from './comparison.js';
 import { actuals } from './actuals.js';
 import { rankedUf, monthName } from './ranking.js';
@@ -19,17 +20,32 @@ function officialPanel(){
   const total=rankedUf(groups,official.month);
   const labels=entries.map(([unit])=>unit);
   const data=periods.map(p=>({name:monthName(p.month),values:entries.map(([,list])=>rankedUf(list,p.month))}));
-  return `<section class="sc-official">
+  if(graphical)return `<section class="sc-charts manager-ranking" aria-label="Ranking y evolución de UF">
+    ${plot('UF netas por unidad · mes vigente y anterior',labels,data)}
+    ${rankingTrend(official,month,range)}
+  </section>`;
+  return `<section class="sc-official manager-ranking-summary">
     <div><small>RANKING · ${monthName(official.month).toUpperCase()} · AL ${showDay(official.rankCut||official.cut)}</small>
       <strong>${fmt(total)} UF</strong>
       <small>Mes anterior · ${fmt(rankedUf(groups,periods[0].month))} UF</small>
       <div class="sc-totals">${entries.sort((a,b)=>rankedUf(b[1],official.month)-rankedUf(a[1],official.month)).map(([unit,list])=>`<div><span>${esc(unit)}</span><b>${fmt(rankedUf(list,official.month))}</b></div>`).join('')}</div>
       <a href="/?productividad=Gerencia">Ver equipos y ejecutivos →</a></div>
-      ${plot('UF netas por unidad',labels,data)}
     </section>
     <details data-key="goals" class="sc-closings"><summary>Metas y cierre por coordinador</summary>
       <div id="closing-panel">${closingView(official,entries.flatMap(([unit,list])=>list.map(g=>({...g,unit}))),teams,closingMonth)}</div>
     </details>`;
+}
+function rankingTrend(report,selectedMonth,selectedRange){
+  const period=report.ranking.find(p=>p.month===selectedMonth);
+  if(!period)return '<p>Sin ranking oficial para el mes seleccionado.</p>';
+  const [from,to]=selectedRange?selectedRange.split('/'):[period.start,period.end];
+  const start=[period.start,from].sort().at(-1);
+  const end=[period.end,to,report.rankCut||report.cut].sort()[0];
+  if(start>end)return '<p>Sin corte oficial para las fechas seleccionadas.</p>';
+  const days=[];
+  for(let day=start;day<=end;day=offsetDay(monday(day),7))days.push(offsetDay(monday(day),6)<end?offsetDay(monday(day),6):end);
+  const series=Object.keys(report.units).map(unit=>({name:unit,values:days.map(day=>actuals(report,unit,start,day)?.uf??null)}));
+  return plot('UF netas acumuladas · '+monthName(period.month),days.map(showDay),series,{line:true});
 }
 function comparison(all){
   if(!official?.ranking)return '';
@@ -49,9 +65,8 @@ function comparison(all){
   return `<h2>Proyectado y real · ${range?'Semana':monthName(month)}</h2>
     ${cutoffNote(official)}
     ${range?'':`<p class="sc-foot">Período del ranking · ${showDay(period.start)} – ${showDay(period.end)}. La proyección suma las semanas registradas. Sin proyección completa se muestra —.</p>`}
-    ${graphical?comparisonCharts(totals):''}
-    ${comparisonTable(totals,'Unidad')}
-    ${!range&&rows.length?`<details class="group" data-key="weeks"><summary>Comparar semana a semana</summary>${comparisonTable(rows,'Unidad y semana')}</details>`:''}`;
+    ${graphical?comparisonCharts(totals):comparisonTable(totals,'Unidad')}
+    ${!graphical&&!range&&rows.length?`<details class="group" data-key="weeks"><summary>Comparar semana a semana</summary>${comparisonTable(rows,'Unidad y semana')}</details>`:''}`;
 }
 function summaryTable(all){
   return `<div class="sc-surface">${table(['Unidad','UF inf. / meta','Avance','Entrevistas / plan','Ventas','Cierre','UF por activo','Compromisos'],all.map((m,i)=>{
@@ -113,19 +128,19 @@ function render(){
   root.innerHTML=`<main class="management"><header class="page-context"><a href="/?inicio">← Perfiles</a><span>Santa Clara · Actualizado ${new Date().toLocaleTimeString('es-CL')}</span></header>
     <div class="page-title"><div><h1>Visión general</h1><p>Gabriel De Luca · Gerente de Santa Clara</p></div></div>
     <nav aria-label="Vista de gerencia" class="sc-switch"><button data-panel="list" aria-pressed="${!graphical}">Resumen</button><button data-panel="charts" aria-pressed="${graphical}">Panel gráfico</button><a href="/?productividad=Gerencia">Productividad →</a></nav>
-    ${officialPanel()}
-    <h2>Gestión comercial</h2>
+    <h2>${graphical?'Comparación y evolución':'Gestión comercial'}</h2>
     <div class="toolbar"><label>Mes comercial<select id="month">${options([...months].sort().reverse(),month)}</select></label>
     <label>Semana<select id="range"><option value="">Mes completo</option>${options([...weeks].sort(),range)}</select></label>
     <label>Datos<select id="confirmed">${options([['all','Con recibidos'],['yes','Aprobados y ajustes']],confirmed?'yes':'all')}</select></label></div>
     ${periods.size>1?'<p class="notice">Las fechas comerciales difieren entre unidades. Revisa cada rango antes de comparar.</p>':''}
+    ${officialPanel()}
     ${comparison(all)}
     <h2>Gestión informada por los equipos</h2>
-    ${cards([['UF informadas',fmt(uf)],['Avance informado',complete?pct(ratio(uf,sum('target'))):'Meta parcial'],['Entrevistas / plan',fmt(sum('real'))+' / '+fmt(sum('plan'))],['Cierre',pct(close)],['UF por activo',fmt(active&&uf!=null?uf/active:null)],['Compromisos',pct(ratio(sum('done'),sum('tasks')))]])}
+    ${graphical?'':cards([['UF informadas',fmt(uf)],['Avance informado',complete?pct(ratio(uf,sum('target'))):'Meta parcial'],['Entrevistas / plan',fmt(sum('real'))+' / '+fmt(sum('plan'))],['Cierre',pct(close)],['UF por activo',fmt(active&&uf!=null?uf/active:null)],['Compromisos',pct(ratio(sum('done'),sum('tasks')))]])}
     <p>${sum('received')} formularios por revisar · ${sum('pending')} sin respuesta · ${confirmed?'Solo aprobados y ajustes':'Incluye resultados preliminares'}.</p>
     ${graphical?managerCharts(teams,all,!!official?.ranking):summaryTable(all)}
     <small>— indica dato faltante o cálculo sin base. Cierre = ventas / entrevistas realizadas. La productividad usa ejecutivos activos únicos del período. Se excluyen tareas canceladas.</small>
-    <h2>Detalle por jefatura</h2>${teams.map((t,i)=>unitDetail(t,all[i])).join('')}<div role="status" id="sync"></div></main>`;
+    ${graphical?'':`<h2>Detalle por jefatura</h2>${teams.map((t,i)=>unitDetail(t,all[i])).join('')}`}<div role="status" id="sync"></div></main>`;
   drawCharts(root);
   for(const d of root.querySelectorAll('details')) d.open=expanded.has(d.dataset.key);
 }

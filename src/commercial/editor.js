@@ -3,7 +3,7 @@ import { esc, metrics, field, select, area, action, totals, fmt } from './model.
 const statuses = ['Gestión', 'Sin entrevistas', 'Sin ventas', 'Licencia', 'Curso', 'Vacaciones'];
 function editor(
   host,
-  { roster, catalog, rows, start_date, end_date, onSave, onChange, finalLabel = 'Enviar al jefe', auto = false, preview = false },
+  { roster, catalog, rows, start_date, end_date, requestedDays, onSave, onChange, finalLabel = 'Enviar al jefe', auto = false, preview = false },
 ) {
   let entries = structuredClone(rows),
     timer,
@@ -16,7 +16,7 @@ function editor(
     feedback.textContent = text;
   };
   function add(exec) {
-    entries.push({ executive: exec, status: 'Gestión' });
+    entries.push({ executive: exec, status: 'Gestión', ...(requestedDays?.length===1?{day:requestedDays[0]}:{}) });
   }
   for (const e of roster) if (!entries.some((r) => r.executive === e.id)) add(e.id);
   function rowHtml(row, i) {
@@ -27,7 +27,9 @@ function editor(
     return `<fieldset data-row="${i}" class="capture-row">
       <legend>Gestión ${entries.slice(0, i + 1).filter((r) => r.executive === row.executive).length}</legend>
       <div class="capture-main">${select('status', 'Estado', statuses, row.status)}
-        ${field('day', 'Fecha', 'date', row.day, `min="${esc(start_date)}" max="${esc(end_date)}"`)}
+        ${requestedDays?.length
+          ?select('day','Fecha',[['','Elegir día'],...requestedDays.map(day=>[day,day.split('-').reverse().join('/')])],row.day,'required')
+          :field('day', 'Fecha', 'date', row.day, `min="${esc(start_date)}" max="${esc(end_date)}"`)}
         ${select('source', 'Fuente', [['', 'Seleccionar'], ...catalog.map((c) => c.name)], row.source)}
         ${numeric('real')}${field('sales','Ventas cerradas','number',row.sales,'min="0" step="1" max="999999999"')}${numeric('ufReal')}
       </div>
