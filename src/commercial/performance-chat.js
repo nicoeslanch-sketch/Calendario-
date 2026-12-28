@@ -9,6 +9,7 @@ import { words, matchPeople, normalizeQuery } from './chat-names.js';
 
 export function intentFor(input){
   const q=normalizeQuery(input);
+  if(/\b(?:0|cero|ceros) ventas?\b/.test(q))return null;
   if(/\b(ayuda|agendar|agenda|crear|ingresar|editar|borrar|registrar|descargar|funciona|significa|calcula|configurar|guardar|formulario|minutas?|tareas?|compromisos?|tasa|conversion|porcentaje de cierre|cero|ceros|sin vender|sin ventas?|ultima venta|no han vendido|sauce|alerta|activacion|productividad)\b/.test(q))return null;
   const forecast=/pronostic|cuanto .*al cierre|cuantas uf .*a cerrar|estimacion de cierre|proyeccion (?:de|al) cierre|ritmo actual|a este ritmo|cerrariamos|terminariamos|vamos a cerrar|cerraremos|cerraria/.test(q);
   const goal=/\b(metas?|objetivos?|bonolandia|cumplimiento|cumplio|cumplieron|cerro|cerraron|emitidas?|cuota)\b/.test(q)&&!/ventas? cerr/.test(q);
@@ -163,5 +164,7 @@ export function performanceResponse(report,ctx,groups,month,intent,{person,byPer
     '\n'+(units.length===3?'Santa Clara':'Total')+' · '+fmt(intent.sales?officialSales(groups,month):rankedUf(groups,month))+(intent.sales?' negocios':' UF netas'):'';
   if(ranked&&type==='interviews'&&rows.length&&rows.every(r=>r.value==null))
     return header+'\nSin '+(intent.plan?'proyecciones':'entrevistas realizadas')+' para ordenar en este período. Esto no equivale a cero.\n'+rows.map(r=>r.line).join('\n');
-  return header+'\n'+rows.map(({line,value},i)=>(ranked&&value!=null?(i+1)+'. ':'')+line).join('\n')+total;
+  const limit=Number(/\btop (\d{1,2})\b/.exec(q)?.[1]);
+  const shown=limit>0?rows.filter(row=>row.value!=null).slice(0,limit):rows;
+  return header+'\n'+shown.map(({line,value},i)=>(ranked&&value!=null?(i+1)+'. ':'')+line).join('\n')+total;
 }

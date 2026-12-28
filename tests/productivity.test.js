@@ -143,3 +143,32 @@ test('separa la meta, lo planificado y lo informado del resultado oficial y resp
   expect(actuals(report,'MATRIX','2026-12-04','2026-12-11')).toBeNull();
   expect(officialSales(groups,'2026-12')).toBe(7);
 });
+
+test('cuenta cero ventas antes de interpretar la pregunta como ventas del ranking',()=>{
+  const report=parseProductivity(workbook());
+  report.units.MATRIX[0].name='Haidis Cárdenas';
+  report.ranking=[{month:report.month,start:'2026-12-05',end:'2027-01-04'}];
+  const chat=createReportChat();
+  for(const [name,count] of [['Rodolfo',0],['Matrix',1],['Haidis',1]]){
+    expect(chat.ask('cuantos 0 ventas tiene '+name,{report})).toContain(count+' de 1 en cero');
+  }
+});
+
+test('reconoce más productivo y acota el top de coordinaciones',()=>{
+  const r=parseProductivity(workbook());
+  r.indicatorMonths={activation:[r.month],average:[r.prodMonth],teamSales:[r.prodMonth]};
+  const period={month:r.month,start:'2026-12-05',end:'2027-01-04'};
+  r.ranking=[period];
+  Object.entries(r.units).forEach(([unit,[group]],i)=>{
+    group.people[0].series[3]=i;
+    group.rank={[r.month]:{...period,unit,uf:500+i,total:1200+i}};
+  });
+  const chat=createReportChat();
+  const productivity=chat.ask('que ejecutivo es mas productivo',{report:r});
+  expect(productivity).toContain('Camila Suárez');
+  expect(productivity).not.toContain('Camila Rosas');
+  const top=chat.ask('dame el top 2 de coordinadores en UF',{report:r});
+  expect(top).toContain('1. Sebastián');
+  expect(top).toContain('2. Patricia');
+  expect(top).not.toContain('3.');
+});

@@ -128,6 +128,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await db.exec(await readFile(new URL('../../supabase/migrations/20261202122648_shared_unit_roster.sql', import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../../supabase/migrations/20261217161233_shared_roster_display_status.sql', import.meta.url),'utf8'));
     await db.exec(await readFile(new URL('../../supabase/migrations/20261221140500_archive_departed_staff.sql', import.meta.url),'utf8'));
+    await db.exec(await readFile(new URL('../../supabase/migrations/20261229100000_coordinator_requested_days.sql', import.meta.url),'utf8'));
     await setup(page.context());
     await setup(mobile);
     await page.goto('/');
@@ -300,6 +301,10 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await page.getByRole('button',{name:'Cerrar',exact:true}).click();
     await page.getByRole('button',{name:'Enviar formularios', exact:true}).click();
     await page.getByRole('checkbox',{name:/Coordinación dos/}).check();
+    const dateChoices=page.locator('[name="requested-day"]');
+    for(const choice of await dateChoices.all())await choice.uncheck();
+    await page.locator('[name="requested-day"][value="2026-12-01"]').check();
+    await page.locator('[name="requested-day"][value="2026-12-03"]').check();
     await page.getByRole('button',{name:'Preparar enlaces'}).click();
     const publicFormLink = await page.getByLabel('Enlace individual').inputValue();
     const linkPeer = await mobile.newPage();
@@ -309,13 +314,24 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     const coordinatorGroup = linkPeer.locator('[data-projection-pane="forms"] .group').filter({hasText:'Coordinación dos'});
     await coordinatorGroup.locator(':scope > summary').click();
     await coordinatorGroup.getByRole('button',{name:'Enviar formulario',exact:true}).click();
+    await expect(linkPeer.locator('[name="requested-day"]:checked')).toHaveCount(2);
+    await linkPeer.getByRole('button',{name:'Preparar enlace',exact:true}).click();
     await expect(linkPeer.getByLabel('Enlace individual')).toHaveValue(publicFormLink);
     await linkPeer.close();
     const publicForm = await mobile.newPage();
     await publicForm.goto(publicFormLink);
     await expect(publicForm.locator('details.executive > summary')).toContainText('Ejecutivo de Coordinación dos');
     await publicForm.locator('select[name=source]').selectOption('PV');
-    await publicForm.getByLabel('Fecha',{exact:true}).fill('2026-12-01');
+    const date=publicForm.locator('select[name=day]');
+    await expect(date.locator('option')).toHaveCount(3);
+    await expect(date.locator('option[value="2026-12-02"]')).toHaveCount(0);
+    const publicToken=new URL(publicFormLink).hash.slice(1);
+    const opened=(await db.query('select public.pdr_commercial_public_form($1,$2,$3) v',[publicToken,'read',{}])).rows[0].v;
+    const [executive]=opened.roster;
+    await expect(db.query('select public.pdr_commercial_public_form($1,$2,$3) v',[publicToken,'draft',{
+      version:opened.version,rows:[{executive:executive.id,day:'2026-12-02',status:'Gestión'}],
+    }])).rejects.toThrow('fechas solicitadas');
+    await date.selectOption('2026-12-01');
     await publicForm.getByLabel('Entrevistas realizadas',{exact:true}).fill('1');
     await publicForm.getByLabel('Ventas cerradas').fill('1');
     await publicForm.getByLabel('UF vendidas').fill('5.25');
@@ -362,7 +378,10 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(manager.locator('vite-error-overlay')).toHaveCount(0);
     await manager.locator('#month').selectOption('2026-12');
     await expect(manager.locator('.management .stats')).toContainText('30,75');
+    await expect(manager.getByRole('heading',{name:'Detalle por jefatura'})).toBeVisible();
     await manager.getByRole('button',{name:'Panel gráfico'}).click();
+    await expect(manager.getByRole('heading',{name:'Detalle por jefatura'})).toHaveCount(0);
+    await expect(manager.getByRole('heading',{name:'Comparación y evolución'})).toBeVisible();
     await expect(manager.locator('.sc-charts figure')).toHaveCount(6);
     await expect(manager.locator('.sc-charts figure').first()).toContainText('30,75');
     await manager.getByRole('button',{name:'Resumen',exact:true}).click();

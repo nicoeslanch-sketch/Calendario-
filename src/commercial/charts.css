@@ -123,3 +123,8 @@
 .committee table td:nth-child(2),.committee table td:nth-child(7){background:#edf8f3;color:#085b46;font-weight:700}
 .committee table tr:last-child :is(td,th){font-weight:700;background:#dcefe9}
 .committee input[type=number]{background:#fffdf1;border-color:#c9bd85;min-width:85px;width:100px;text-align:right;padding:6px}
+
+.requested-days{display:flex;flex-wrap:wrap;gap:8px 14px;border:1px solid #cfdfd9;border-radius:8px;padding:12px}
+.requested-days p{flex-basis:100%;margin:0 0 3px;color:#435d6e}
+.requested-days label{display:flex;flex-direction:row;align-items:center;gap:5px;padding:6px 9px;background:#f1f8f4;border-radius:6px}
+.manager-ranking-summary{grid-template-columns:1fr}

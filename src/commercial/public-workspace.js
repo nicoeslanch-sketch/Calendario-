@@ -18,7 +18,7 @@ export async function readTeam(unit,rpc) {
   const token = await unitKey(unit);
   const load = action => rpc('pdr_commercial_public',{p_unit:unit,p_action:action,p_token:action==='load'?token:null,p_data:{}});
   const [remote,shared] = await Promise.all([load('load'),load('roster')]);
-  return { unit,weeks:remote.state?.weeks??[],periods:remote.state?.periods??[],goals:remote.state?.goals??{},
+  return { unit,weeks:remote.state?.weeks??[],periods:remote.state?.periods??[],goals:remote.state?.goals??{},meetings:remote.state?.meetings??[],
     roster:shared.roster.map(m=>({...m,status:m.available===false?m.public_status||'Inactivo':'Activo'})) };
 }
 async function openPublicWorkspace(unit, rpc, forceOfficial=false) {
@@ -109,7 +109,7 @@ async function openPublicWorkspace(unit, rpc, forceOfficial=false) {
   }
   return {
     legacy,hasLegacy,
-    snapshot:()=>structuredClone({unit,weeks:current.weeks,periods:current.periods??[],goals:current.goals,roster:current.roster}),
+    snapshot:()=>structuredClone({unit,weeks:current.weeks,periods:current.periods??[],goals:current.goals,meetings:current.meetings,roster:current.roster}),
     async prepare() {
       const suggestion = suggestedWeek(current);
       if (!legacy && suggestion && current.roster.some(m=>!m.parent && m.status==='Activo')) {
@@ -310,6 +310,7 @@ function update(unit, catalog, state, action, data) {
       const match = /\|(?:ufDay|day):(\d{4}-\d{2}-\d{2})/.exec(key);
       if (match && entry.value?.input) days.push(match[1]);
     }
+    days.push(...week.forms.flatMap(f=>f.requestedDays??[]));
     if (days.some(day => day && (day < data.start || day > data.end))) throw Error('Hay registros fuera de las nuevas fechas. Elige un rango que los incluya.');
     if(!week.closed && data.target!==undefined){
       if(data.target!=='' && !decimal.test(data.target)) throw Error('Objetivo UF inválido.');
@@ -330,6 +331,14 @@ function update(unit, catalog, state, action, data) {
   }
   switch (action) {
     case 'link': {
+      if(data.days!==undefined){
+        const days=[...new Set(data.days)].sort();
+        if(!days.length||days.some(day=>!validRange(day,day)||day<week.start_date||day>week.end_date))
+          throw Error('Elige al menos un día dentro de la semana.');
+        if((form.reported??[]).some(row=>row.day&&!days.includes(row.day)))
+          throw Error('La selección debe incluir los días que el coordinador ya registró.');
+        form.requestedDays=days;
+      }
       const token = createToken();
       form.expires = new Date(Date.now() + 7 * 86400000).toISOString();
       if (['No generado', 'Revocado'].includes(form.state)) form.state = 'Enlace generado';

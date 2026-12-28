@@ -16,7 +16,7 @@ const priorMonth=month=>offsetDay(month+'-01',-1).slice(0,7);
 export function indicatorTopic(input){
   const q=normalizeQuery(input);
   const activation=/\bactivacion\b|(?:porcentaje|proporcion) (?:de |del )?(?:equipo |dotacion |ejecutivos? )?(?:que )?(?:vendio|vendieron|con venta)/.test(q);
-  const productivity=/\bproductividad(?:es)?\b|\brendimiento (?:promedio|por ventas)\b/.test(q);
+  const productivity=/\bproductiv(?:idad(?:es)?|[oa]s?)\b|\brendimiento (?:promedio|por ventas)\b/.test(q);
   const teamSales=/\bventas validas por (?:ejecutivo|persona)|ventas por (?:ejecutivo|persona) en promedio|promedio de ventas|ventas (?:validas )?por dotacion\b/.test(q)||
     productivity&&/\bpor (?:las )?ventas\b|ventas (?:del|de mi|de su) equipo/.test(q);
   if(/\b(?:los tres indicadores|indicadores de productividad|tipos de productividad)\b/.test(q)||
@@ -116,7 +116,17 @@ export function indicatorReply(report,groups,person,mode,q,{byGroup,byUnit,byPer
     const notes=[];
     if((byUnit||ranked&&units.length>1)&&detail)notes.push('Detalle por coordinación para los meses solicitados.');
     if(ranked&&rows.length&&rows.every(e=>e.values.at(-1)==null))notes.push('No hay cifras para ordenar en '+monthLabel(selected.at(-1))+'.');
-    const lines=rows.map(({label,values})=>{
+    let shown=rows;
+    if(ranked&&individual){
+      const scored=rows.filter(row=>row.values.at(-1)!=null);
+      const top=Number(/\btop (\d{1,2})\b/.exec(q)?.[1]);
+      const extreme=/\b(?:que|cual) ejecutiv[oa]\b|\bquien es\b|\b(peor|mejor)\b/.test(q);
+      const eligible=extreme&&!top?scored.filter(row=>row.values.at(-1)===scored[0]?.values.at(-1)):scored;
+      shown=eligible.slice(0,top||10);
+      if(eligible.length>shown.length)notes.push('Se muestran '+shown.length+' de '+eligible.length+(extreme?' con la misma cifra.':' personas con datos.'));
+      if(extreme&&eligible.length>1&&eligible.length===shown.length)notes.push('Hay '+eligible.length+' personas con la misma cifra.');
+    }
+    const lines=shown.map(({label,values})=>{
       const [a,b]=values;
       const variation=values.length===2&&a!=null&&b!=null?b-a:null;
       return label+' · '+values.map(number).join(' → ')+(variation!=null&&per?' · '+(variation>0?'+':'')+format.format(variation*100)+' pp':'');

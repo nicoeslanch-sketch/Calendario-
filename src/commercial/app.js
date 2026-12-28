@@ -359,15 +359,34 @@ function changeMonth(delta) {
   }
   render();
 }
-async function shareUrl(form) {
+function requestedDayFields(week,dates){
+  const days=[];
+  const labels=new Intl.DateTimeFormat('es-CL',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+  for(let day=week.start_date;day<=week.end_date;day=offsetDay(day,1)){
+    const label=labels.format(new Date(day+'T00:00:00Z'));
+    days.push(`<label><input type="checkbox" name="requested-day" value="${day}" ${!dates||dates.includes(day)?'checked':''}> ${esc(label)}</label>`);
+  }
+  return `<fieldset class="wide requested-days"><legend>Días que debe completar</legend>
+    <p>Marca uno o varios días. Todos irán en el mismo formulario de cada coordinador.</p>
+    <label><input type="checkbox" data-all-requested-days ${!dates||dates.length===days.length?'checked':''}> Todos los días</label>${days.join('')}</fieldset>`;
+}
+function selectedDays(form){
+  const days=[...form.querySelectorAll('[name="requested-day"]:checked')].map(el=>el.value);
+  if(!days.length)throw Error('Marca al menos un día para preparar el enlace.');
+  return days;
+}
+const selectedDateLabel=days=>days?.map(showDay).join(', ')??'';
+async function shareUrl(form,days) {
   const url = new URL('/?formulario', location.origin);
   if (s.publicAccess) url.searchParams.set('publico', '1');
   const current = publicWorkspace?.savedFormLink(form.id) ?? sharedForms.get(form.id);
-  if (current && Date.parse(form.expires) > Date.now() && current.expires === form.expires) {
+  const sameDays=!days||form.requestedDays?.join()===days.join()||
+    (!form.requestedDays&&days.length===Math.round((Date.parse(s.week.end_date)-Date.parse(s.week.start_date))/86400000)+1);
+  if (current && sameDays && Date.parse(form.expires) > Date.now() && current.expires === form.expires) {
     url.hash = current.token;
   } else {
     if (Date.parse(form.expires) > Date.now() && !confirm(`¿Reemplazar el enlace vigente de ${form.name}?`)) return null;
-    const { token } = await call('link', { week: s.week.id, form: form.id, version: form.version });
+    const { token } = await call('link', { week: s.week.id, form: form.id, version: form.version, ...(days?{days}:{}) });
     await refresh();
     sharedForms.set(form.id, { token, expires: wf(form.id).expires });
     url.hash = token;
@@ -376,7 +395,8 @@ async function shareUrl(form) {
 }
 function shareControls(form, url, expanded = false) {
   const subject = `Formulario de entrevistas · ${s.unit}`;
-  const message = `Hola, ${form.name}. Completa el formulario de entrevistas de la semana ${labelWeek(s.week)}.\n${url}`;
+  const dates=form.requestedDays?'para los días '+selectedDateLabel(form.requestedDays):'de la semana '+labelWeek(s.week);
+  const message = `Hola, ${form.name}. Completa el formulario de entrevistas ${dates}.\n${url}`;
   return `<section class="share-form"><h3>${esc(form.name)}</h3><label>Enlace individual<input readonly data-share="${esc(form.id)}" value="${esc(url)}"></label>
     <div class="actions">${action('copy', 'Copiar enlace', form.id)}
       <a class="button primary" target="_blank" rel="noopener noreferrer" href="https://wa.me/?text=${encodeURIComponent(message)}">Enviar por WhatsApp</a>
@@ -405,7 +425,7 @@ function showCoordinatorPreview(host, initialId) {
     dispose();
     entries.innerHTML = `<section class="capture-context"><span>Equipo <strong>${esc(s.unit)}</strong></span><span>Coordinador <strong>${esc(f.name)}</strong></span><span>Semana <strong>${labelWeek(week)}</strong></span></section><div data-readonly-form></div>`;
     dispose = editor(entries.querySelector('[data-readonly-form]'), {
-      ...week, roster:f.roster, rows:[], preview:true,
+      ...week, roster:f.roster, rows:[], requestedDays:f.requestedDays, preview:true,
     });
   }
   picker.addEventListener('change', updatePreview);
@@ -607,6 +627,10 @@ async function handle(a, id) {
     }
     case 'link': {
       const f = wf(id);
+      if(s.publicAccess){
+        pop('Enviar formulario',form('prepare-link',field('id','','hidden',f.id)+requestedDayFields(w,f.requestedDays),'Preparar enlace'));
+        break;
+      }
       const url = await shareUrl(f);
       if (url) pop('Enviar formulario', shareControls(f, url, true));
       break;
@@ -616,7 +640,7 @@ async function handle(a, id) {
         'Enviar formularios',
         form(
           'batch-links',
-          `<div class="wide"><label><input type="checkbox" id="all-links">Seleccionar todos</label>${w.forms.map((f) => `<label><input type="checkbox" name="chosen" value="${esc(f.id)}">${esc(f.name)} · ${esc(statusLabel(f))}</label>`).join('')}</div>`,
+          `<div class="wide"><label><input type="checkbox" id="all-links">Seleccionar todos</label>${w.forms.map((f) => `<label><input type="checkbox" name="chosen" value="${esc(f.id)}">${esc(f.name)} · ${esc(statusLabel(f))}</label>`).join('')}</div>${s.publicAccess?requestedDayFields(w):''}`,
           'Preparar enlaces',
         ),
       );
@@ -888,7 +912,7 @@ async function startCapture() {
   const preview = params.get('vista') === '1';
   root.innerHTML = `<main class="mobileForm">${brand}<div class="sectionhead"><h1>Registro de entrevistas</h1><span class="tag">Enlace individual</span></div>
     <div class="capture-context"><span>Equipo <strong>${esc(data.unit)}</strong></span><span>Coordinador <strong>${esc(data.name)}</strong></span><span>Semana <strong>${labelWeek(data)}</strong></span></div>
-    <p>${data.roster.length} ejecutivos · ${esc(data.state)}</p>${data.reason ? `<p class="hint">${esc(data.reason)}</p>` : ''}<div id="entries"></div></main>`;
+    ${data.requestedDays?.length?`<p><b>Días solicitados</b> · ${selectedDateLabel(data.requestedDays)}</p>`:''}<p>${data.roster.length} ejecutivos · ${esc(data.state)}</p>${data.reason ? `<p class="hint">${esc(data.reason)}</p>` : ''}<div id="entries"></div></main>`;
   if (!preview && ['Recibido', 'Aprobado'].includes(data.state)) {
     root.querySelector('#entries').innerHTML = empty(
       'Tu información quedó guardada. Puedes cerrar esta página.',
@@ -1033,6 +1057,14 @@ document.addEventListener('change', (e) => {
     else s.selected.delete(el.dataset.weekId);
     return;
   }
+  if(el.matches('[data-all-requested-days],[name="requested-day"]')){
+    const container=el.closest('.requested-days');
+    const days=[...container.querySelectorAll('[name="requested-day"]')];
+    const all=container.querySelector('[data-all-requested-days]');
+    if(el===all)days.forEach(day=>{day.checked=all.checked;});
+    all.checked=days.every(day=>day.checked);
+    all.indeterminate=!all.checked&&days.some(day=>day.checked);
+  }
   if (el.id === 'all-links')
     modal.querySelectorAll('[name=chosen]').forEach((c) => {
       c.checked = el.checked;
@@ -1164,15 +1196,22 @@ document.addEventListener('submit', (e) => {
       await refresh();
       return;
     }
+    if(name==='prepare-link'){
+      const f=wf(p.id);
+      const url=await shareUrl(f,selectedDays(e.target));
+      if(url)pop('Enviar formulario',shareControls(wf(f.id),url,true));
+      return;
+    }
     if (name === 'batch-links') {
+      const days=s.publicAccess?selectedDays(e.target):undefined;
       const chosen = [...e.target.querySelectorAll('[name=chosen]:checked')].map((el) => wf(el.value));
       if (!chosen.length) throw Error('Selecciona al menos un coordinador.');
       pop('Enviar formularios', '<div id="generated"></div>');
       const list = modal.querySelector('#generated');
       for (const f of chosen) {
         try {
-          const url = await shareUrl(wf(f.id));
-          if (url) list.insertAdjacentHTML('beforeend', shareControls(f, url));
+          const url = await shareUrl(wf(f.id),days);
+          if (url) list.insertAdjacentHTML('beforeend', shareControls(wf(f.id), url));
         } catch (error) {
           list.insertAdjacentHTML('beforeend', `<p>${esc(f.name)} · ${esc(error.message)}</p>`);
         }
