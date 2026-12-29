@@ -91,7 +91,7 @@ function valueFor(metric,month,report,groups,person){
 
 export function indicatorReply(report,groups,person,mode,q,{byGroup,byUnit,byPerson,ranked,previous}){
   const metrics=mode==='indicators'?Object.keys(descriptions):[mode];
-  const sections=[];
+  const sections=[],cards=[];
   const periods={};
   for(const metric of metrics){
     const available=report.indicatorMonths?.[metric]??(metric==='activation'?[report.month]:report.prodMonths??[report.prodMonth]);
@@ -131,7 +131,15 @@ export function indicatorReply(report,groups,person,mode,q,{byGroup,byUnit,byPer
       const variation=values.length===2&&a!=null&&b!=null?b-a:null;
       return label+' · '+values.map(number).join(' → ')+(variation!=null&&per?' · '+(variation>0?'+':'')+format.format(variation*100)+' pp':'');
     });
+    cards.push({
+      title:individual?'Productividad individual':descriptions[metric][0],
+      caption:selected.map(monthLabel).join(' → ')+' · Corte '+showDay(report.cut),
+      rows:shown.length?shown.map(({label,values})=>({label,value:values.map(number).join(' → '),
+        detail:per&&values.length===2&&values.every(v=>v!=null)?format.format((values[1]-values[0])*100)+' pp de variación':null,
+      })):[{detail:'Sin equipos para esta selección.'}],
+      notes,
+    });
     sections.push([title,...notes,...(lines.length?lines:['Sin equipos para esta selección.'])].join('\n'));
   }
-  return {periods,text:'Productividad · corte '+showDay(report.cut)+'\n'+sections.join('\n\n')};
+  return {periods,cards,text:'Productividad · corte '+showDay(report.cut)+'\n'+sections.join('\n\n')};
 }

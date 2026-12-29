@@ -392,7 +392,7 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(manager.getByRole('log')).toContainText('¡Hola, Gabriel! ¿Qué necesitas?');
     await expect(manager.getByRole('group',{name:'Preguntas sugeridas'}).getByRole('button')).toHaveCount(5);
     await manager.getByRole('button',{name:'¿Qué jefe lleva más UF este mes?'}).click();
-    await expect(manager.getByRole('log').locator('p').last()).toContainText('Manuel Olmedo · OLIMPO · 30,75 UF');
+    await expect(manager.getByRole('log').locator('.chat-metric').last()).toContainText('Manuel Olmedo · OLIMPO · 30,75 UF');
     await manager.getByRole('button',{name:'Reiniciar'}).click();
     await expect(manager.getByRole('log')).toContainText('¡Hola, Gabriel!');
     await manager.getByLabel('Pregunta comercial').fill('cuantas uf llevamos en olimpo');
@@ -400,13 +400,13 @@ test('la jefatura recibe una respuesta móvil y exporta la semana cerrada', asyn
     await expect(manager.getByRole('log')).toContainText('30,75 UF');
     await manager.getByLabel('Pregunta comercial').fill('¿y por ejecutivo?');
     await manager.getByLabel('Pregunta comercial').press('Enter');
-    await expect(manager.getByRole('log').locator('p').last()).toContainText('Ejecutivo de Coordinación dos · 5,25 UF');
-    await expect(manager.getByRole('log').locator('p').last()).not.toContainText('MATRIX');
+    await expect(manager.getByRole('log').locator('.chat-metric').last()).toContainText('Ejecutivo de Coordinación dos · 5,25 UF');
+    await expect(manager.getByRole('log').locator('.chat-metric').last()).not.toContainText('MATRIX');
     await expect(manager.locator('html').evaluate(el=>el.scrollWidth)).resolves.toBe(390);
     await manager.screenshot({path:testInfo.outputPath('chat-gerencia.png')});
     await manager.getByLabel('Pregunta comercial').fill('Oye, ¿me puedes contar cómo le está yendo a la gente de Manuel?');
     await manager.getByLabel('Pregunta comercial').press('Enter');
-    await expect(manager.getByRole('log').locator('p').last()).toContainText('30,75 UF');
+    await expect(manager.getByRole('log').locator(':scope > :last-child')).toContainText('30,75 UF');
     await manager.getByRole('button',{name:'Reiniciar'}).click();
     await expect(manager.getByRole('log').locator('p')).toHaveCount(1);
     await manager.keyboard.press('Escape');

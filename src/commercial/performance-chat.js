@@ -74,7 +74,10 @@ function detail(report,ctx,entry,month,intent){
   const numeric=sales?count:net;
   const metric=sales?' negocios':' UF';
   const number=value=>value==null?'Sin dato':fmt(value)+metric;
-  const result=(value,text)=>({value,line:label+' · '+text});
+  const result=(value,text)=>{
+    const [primary,...detail]=text.split(' · ');
+    return {value,line:label+' · '+text,card:{label,value:primary,detail:detail.join(' · ')}};
+  };
   if(type==='committee'){
     if(!t||person||!period)return result(null,'El cierre se calcula por coordinación y unidad.');
     const weeks=t.weeks.filter(w=>monthOf(t,w)===month);
@@ -140,7 +143,7 @@ function detail(report,ctx,entry,month,intent){
     (plan||compare?' · Ranking real · '+number(actual)+(delta!=null?' · Diferencia '+(delta>0?'+':'')+number(delta):''):''));
 }
 
-export function performanceResponse(report,ctx,groups,month,intent,{person,byPerson,byGroup,byUnit,ranked}){
+export function performanceResponse(report,ctx,groups,month,intent,{person,byPerson,byGroup,byUnit,ranked,present=()=>{}}){
   const {type,q}=intent;
   const single=person?.people?person:person?groups.find(g=>g.unit===person.unit&&person.key.startsWith(g.key+'/')):null;
   if(single)groups=[single];
@@ -162,9 +165,18 @@ export function performanceResponse(report,ctx,groups,month,intent,{person,byPer
     (type==='plan'&&!intent.weekly?'\nPlan de las semanas registradas frente al acumulado del mes.':'');
   const total=type==='real'&&!intent.weekly&&!intent.daily&&!each&&!byPerson&&units.length>1?
     '\n'+(units.length===3?'Santa Clara':'Total')+' · '+fmt(intent.sales?officialSales(groups,month):rankedUf(groups,month))+(intent.sales?' negocios':' UF netas'):'';
-  if(ranked&&type==='interviews'&&rows.length&&rows.every(r=>r.value==null))
-    return header+'\nSin '+(intent.plan?'proyecciones':'entrevistas realizadas')+' para ordenar en este período. Esto no equivale a cero.\n'+rows.map(r=>r.line).join('\n');
+  const unavailable=ranked&&type==='interviews'&&rows.length&&rows.every(r=>r.value==null)
+    ?'Sin '+(intent.plan?'proyecciones':'entrevistas realizadas')+' para ordenar en este período.':'';
+  const isUF=!intent.sales&&['real','plan','reported','forecast','committee'].includes(type);
+  const title=type==='interviews'?'Entrevistas':isUF?({
+    real:'UF oficiales',plan:'UF proyectadas',reported:'UF informadas',forecast:'Pronóstico de UF',committee:'Proyección de cierre',
+  })[type]:null;
   const limit=Number(/\btop (\d{1,2})\b/.exec(q)?.[1]);
   const shown=limit>0?rows.filter(row=>row.value!=null).slice(0,limit):rows;
+  if(title)present({
+    title,caption:header,notes:[unavailable,total.trim()].filter(Boolean),
+    rows:shown.map(({card,value},i)=>ranked&&value!=null?{...card,label:(i+1)+'. '+card.label}:card),
+  });
+  if(unavailable)return header+'\n'+unavailable+' Esto no equivale a cero.\n'+rows.map(r=>r.line).join('\n');
   return header+'\n'+shown.map(({line,value},i)=>(ranked&&value!=null?(i+1)+'. ':'')+line).join('\n')+total;
 }

@@ -60,3 +60,26 @@ it('usa el criterio del cierre histórico, conserva la meta al republicar y filt
   expect(ask('UF de Rodolfo Bravo')).toContain('solo puedo consultar MATRIX');
   expect(ask('quien lleva mas uf')).toContain('Elena Pérez · MATRIX · 110 UF');
 });
+
+it('conserva coordinación y unidad al cambiar entre UF, entrevistas y productividad',()=>{
+  const {report,teams}=fixture();
+  report.prodMonth='2026-12';
+  report.prodMonths=[report.prodMonth];
+  report.indicatorMonths={average:[report.prodMonth]};
+  report.units.MATRIX[0].indicators={average:[2.5]};
+  report.units.PIONEROS[0].indicators={average:[1.2]};
+  const chat=createReportChat();
+  const ask=q=>chat.ask(q,{report,teams,day:'2027-01-10'});
+  expect(ask('cuantas UF lleva Elena Pérez')).toContain('Elena Pérez · MATRIX · 110 UF');
+  expect(chat.metricPresentation()[0]).toMatchObject({
+    title:'UF oficiales',rows:[{label:'Elena Pérez · MATRIX',value:'110 UF'}],
+  });
+  expect(ask('¿y cuántas entrevistas tiene?')).toContain('Elena Pérez · MATRIX · 3 entrevistas realizadas');
+  expect(chat.metricPresentation()[0].title).toBe('Entrevistas');
+  expect(ask('¿y su productividad?')).toContain('Elena Pérez · 3');
+  expect(chat.metricPresentation()[0]).toMatchObject({title:'Productividad promedio',rows:[{label:'Elena Pérez',value:'3'}]});
+  expect(ask('¿y las UF de Rodolfo Bravo?')).toContain('90 UF');
+  expect(ask('¿y en diciembre?')).toContain('80 UF');
+  expect(ask('¿y las entrevistas este mes?')).toContain('Rodolfo Bravo · PIONEROS · 7 entrevistas');
+  expect(ask('y las UF de matrix')).toContain('Mauricio Segura · MATRIX · 120 UF');
+});
