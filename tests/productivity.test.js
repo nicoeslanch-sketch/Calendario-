@@ -154,6 +154,25 @@ test('cuenta cero ventas antes de interpretar la pregunta como ventas del rankin
   }
 });
 
+test('recuerda el alcance de cero ventas y ordena los nombres por coordinación',()=>{
+  const report=parseProductivity(workbook());
+  const [haidis]=report.units.MATRIX;
+  haidis.name='Haidis Cárdenas';
+  haidis.people.push({...haidis.people[0],name:'Alba Pérez'});
+  report.units.MATRIX.push({name:'Otra Coordinación',people:[{name:'Valentina Soto',zero:true}]});
+  const chat=createReportChat(),ask=q=>chat.ask(q,{report});
+  expect(ask('cuantos 0 ventas tiene Haidis')).toContain('2 de 2 en cero');
+  expect(chat.suggestions()).toEqual(['¿Y quiénes son?']);
+  const coordinator=ask('y quienes son?');
+  expect(coordinator).toContain('Haidis Cárdenas');
+  expect(coordinator.indexOf('Alba Pérez')).toBeLessThan(coordinator.indexOf('Díaz Juana'));
+  expect(coordinator).not.toContain('Valentina Soto');
+  expect(ask('cuantos cero ventas tiene Matrix')).toContain('3 de 3 en cero');
+  expect(ask('dame los nombres')).toContain('Valentina Soto');
+  expect(chat.presentation().sections.map(s=>s.title)).toEqual(['Haidis Cárdenas','Otra Coordinación']);
+  expect(chat.ask('y quienes son?',{report,selected:'PIONEROS'})).toContain('Cambió el corte o la unidad');
+});
+
 test('reconoce más productivo y acota el top de coordinaciones',()=>{
   const r=parseProductivity(workbook());
   r.indicatorMonths={activation:[r.month],average:[r.prodMonth],teamSales:[r.prodMonth]};

@@ -39,6 +39,17 @@
 .commercial .pdr-assistant .prompts button{min-height:32px;border-radius:16px;padding:7px 10px;overflow-wrap:anywhere}
 .commercial .pdr-assistant [role=log] .chat-hello{margin:6px 0 14px;color:#112e40;padding:0;background:none;font-size:1.14rem;font-weight:700;letter-spacing:-.025em}
 .pdr-assistant .chat-questions{display:grid;gap:9px;padding:3px}
+.pdr-assistant .chat-zero{background:#fff;border:1px solid #d6e6df;border-radius:14px;color:#183346;margin:8px 12px 8px 0;padding:12px 14px;overflow-wrap:anywhere}
+.pdr-assistant .chat-zero h3,.pdr-assistant .chat-zero h4{margin:0;color:#17384a;font-size:.9rem;line-height:1.35}
+.pdr-assistant .chat-zero-label{color:#08654f;font-size:.75rem;font-weight:700;margin-bottom:3px}
+.pdr-assistant .chat-zero-caption{font-size:.75rem;color:#4e6674;margin-top:3px}
+.pdr-assistant .chat-zero-tally{display:flex;align-items:baseline;gap:7px;margin-top:10px;padding:7px 10px;background:#edf7f2;border-radius:9px;font-size:.85rem}
+.pdr-assistant .chat-zero-tally strong{font-size:1.3rem;color:#08654f}
+.pdr-assistant .chat-zero-group{margin-top:10px;border-top:1px solid #e3ece7;padding-top:9px}
+.pdr-assistant .chat-zero-group-heading{display:flex;align-items:baseline;justify-content:space-between;gap:6px}
+.pdr-assistant .chat-zero-group-heading span{flex-shrink:0;font-size:.74rem;color:#4e6674}
+.pdr-assistant .chat-zero ul{margin:6px 0 0;padding-inline-start:20px;font-size:.84rem;line-height:1.5}
+.pdr-assistant .chat-zero li+li{margin-top:4px}
 .commercial .chat-questions button{min-height:48px;white-space:normal;display:flex;text-align:left;justify-content:space-between;align-items:center;gap:10px;padding:12px 14px;font-weight:600;line-height:1.4;color:#105744;background:white;border:1px solid #c8dfd5;border-radius:12px}
 .commercial .chat-questions button:hover{background:#e6f5ec;border-color:#449b7e}
 .commercial .chat-questions button::after{content:'›';font-size:1.3rem;color:#187556;line-height:1}
